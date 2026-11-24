@@ -6,7 +6,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { createApp } from "./app";
 import { Store } from "./store";
-import { AppError, createProviders, type Config } from "./providers";
+import { AppError, createProviders, type Config, type Providers } from "./providers";
 const config: Config = {
   appUrl: "http://localhost:3000",
   production: false,
@@ -44,7 +44,7 @@ async function fixture(
   const sent: any[] = [];
   let syncs = 0;
   let payment: any;
-  const providers = {
+  const providers: Providers = {
     ...createProviders(config),
     calendarConfigured: options.calendar ?? false,
     paymentConfigured: options.payments ?? true,
@@ -112,6 +112,7 @@ async function fixture(
   });
   return {
     ...system,
+    providers,
     request,
     login,
     book,
@@ -164,7 +165,7 @@ test("server prices bookings, prevents overlap and requires a private patient cr
     assert.equal(first.value.appointment.fee, 1500);
     assert.equal(first.value.appointment.durationMin, 20);
     assert.equal(first.value.appointment.status, "pending");
-    assert.equal(first.value.appointment.paymentStatus, "pending");
+    assert.equal(first.value.appointment.paymentStatus, "not_required");
     assert.equal(first.value.appointment.accessHash, undefined);
     assert.equal((await f.book()).status, 409);
     assert.equal(
@@ -240,220 +241,89 @@ test("booking retries are idempotent and concurrent requests cannot share a slot
     await f.close();
   }
 });
-test("approval is persisted once, emails once, and never reserves the calendar", async () => {
-  const f = await fixture();
+test("approval queues one calendar event and sends a Meet link without payment", async () => {
+  const f = await fixture({ calendar: true, payments: false });
   try {
-    const b = await f.book(),
-      id = b.value.appointment.id;
-    assert.equal(
-      (
-        await f.request(
-          `/appointments/${id}/payment/order`,
-          "POST",
-          {},
-          f.auth(b),
-        )
-      ).status,
-      409,
-    );
-    await f.login();
-    for (let i = 0; i < 2; i++)
-      assert.equal(
-        (
-          await f.request(`/admin/appointments/${id}/decision`, "POST", {
-            decision: "approve",
-          })
-        ).status,
-        200,
-      );
+    const b = await f.book(), id = b.value.appointment.id;
+    assert.equal(b.value.appointment.paymentStatus, "not_required");
+    assert.equal(b.value.appointment.calendarStatus, "waiting_approval");
     await f.runJobs();
-    assert.equal(f.sent.length, 1);
     assert.equal(f.syncCount(), 0);
-    assert.match(f.sent[0][2], /#booking\?appointment=/);
-    assert.equal(
-      (
-        await f.request(`/admin/appointments/${id}/decision`, "POST", {
-          decision: "decline",
-        })
-      ).status,
-      409,
-    );
-  } finally {
-    await f.close();
-  }
-});
-test("only a captured, correctly priced payment queues one calendar confirmation", async () => {
-  const f = await fixture({ calendar: true });
-  try {
-    const b = await f.book(),
-      id = b.value.appointment.id;
     await f.login();
-    await f.request(`/admin/appointments/${id}/decision`, "POST", {
-      decision: "approve",
-    });
-    assert.equal(
-      (
-        await f.request(
-          `/appointments/${id}/payment/order`,
-          "POST",
-          {},
-          f.auth(b),
-        )
-      ).status,
-      200,
-    );
-    const signature = createHmac("sha256", config.razorpaySecret!)
-      .update("order_123|pay_123")
-      .digest("hex");
-    f.setPayment({
-      id: "pay_123",
-      order_id: "order_123",
-      status: "authorized",
-      amount: 150000,
-      currency: "INR",
-    });
-    assert.equal(
-      (
-        await f.request(
-          `/appointments/${id}/payment/verify`,
-          "POST",
-          { paymentId: "pay_123", signature },
-          f.auth(b),
-        )
-      ).status,
-      400,
-    );
-    f.setPayment({
-      id: "pay_123",
-      order_id: "order_123",
-      status: "captured",
-      amount: 1,
-      currency: "INR",
-    });
-    assert.equal(
-      (
-        await f.request(
-          `/appointments/${id}/payment/verify`,
-          "POST",
-          { paymentId: "pay_123", signature },
-          f.auth(b),
-        )
-      ).status,
-      400,
-    );
-    f.setPayment({
-      id: "pay_123",
-      order_id: "order_123",
-      status: "captured",
-      amount: 150000,
-      currency: "INR",
-    });
-    assert.equal(
-      (
-        await f.request(
-          `/appointments/${id}/payment/verify`,
-          "POST",
-          { paymentId: "pay_123", signature: "0".repeat(64) },
-          f.auth(b),
-        )
-      ).status,
-      400,
-    );
-    for (let i = 0; i < 2; i++)
-      assert.equal(
-        (
-          await f.request(
-            `/appointments/${id}/payment/verify`,
-            "POST",
-            { paymentId: "pay_123", signature },
-            f.auth(b),
-          )
-        ).status,
-        200,
-      );
-    const event = {
-      event: "payment.captured",
-      payload: {
-        payment: { entity: { id: "pay_123", order_id: "order_123" } },
-      },
-    };
-    const webhookSignature = createHmac("sha256", config.webhookSecret!)
-      .update(JSON.stringify(event))
-      .digest("hex");
-    assert.equal(
-      (
-        await f.request("/webhooks/razorpay", "POST", event, {
-          "x-razorpay-signature": "bad",
-        })
-      ).status,
-      401,
-    );
-    assert.equal(
-      (
-        await f.request("/webhooks/razorpay", "POST", event, {
-          "x-razorpay-signature": webhookSignature,
-        })
-      ).status,
-      200,
-    );
-    await f.runJobs();
-    await f.runJobs();
+    for (let i=0;i<2;i++) assert.equal((await f.request(`/admin/appointments/${id}/decision`, "POST", {decision:"approve"})).status,200);
+    await f.runJobs(); await f.runJobs();
+    const booking = (await f.store.get(id))!;
+    assert.equal(booking.calendarStatus, "synced");
+    assert.equal(booking.paymentStatus, "not_required");
+    assert.equal(booking.meetingUrl, "https://meet.google.com/test");
     assert.equal(f.syncCount(), 1);
-    assert.equal((await f.store.get(id))!.calendarStatus, "synced");
-    assert.equal(
-      (await f.store.db
-        .prepare(
-          "SELECT COUNT(*) AS count FROM jobs WHERE kind='calendar_booking'",
-        )
-        .get())!.count,
-      1,
-    );
-  } finally {
-    await f.close();
-  }
+    assert.equal(f.sent.filter(m=>m[1]==="Your appointment is confirmed").length,1);
+    assert.match(f.sent.find(m=>m[1]==="Your appointment is confirmed")[2], /https:\/\/meet.google.com\/test/);
+    assert.ok(f.sent.every(m=>!m[2].includes("Continue to payment")));
+    assert.equal((await f.request(`/appointments/${id}/payment/order`,"POST",{},f.auth(b))).status,410);
+    assert.equal((await f.request(`/admin/appointments/${id}/decision`,"POST",{decision:"decline"})).status,409);
+  } finally { await f.close(); }
 });
-test("missing calendar credentials keep paid sync jobs blocked and retryable, not falsely confirmed", async () => {
+test("missing calendar credentials keep approved sync jobs blocked and retryable", async () => {
   const f = await fixture();
   try {
-    const b = await f.book(),
-      id = b.value.appointment.id;
+    const b=await f.book(), id=b.value.appointment.id;
     await f.login();
-    await f.request(`/admin/appointments/${id}/decision`, "POST", {
-      decision: "approve",
-    });
-    await f.request(`/appointments/${id}/payment/order`, "POST", {}, f.auth(b));
-    f.setPayment({
-      id: "pay_123",
-      order_id: "order_123",
-      status: "captured",
-      amount: 150000,
-      currency: "INR",
-    });
-    const signature = createHmac("sha256", config.razorpaySecret!)
-      .update("order_123|pay_123")
-      .digest("hex");
-    await f.request(
-      `/appointments/${id}/payment/verify`,
-      "POST",
-      { paymentId: "pay_123", signature },
-      f.auth(b),
-    );
+    await f.request(`/admin/appointments/${id}/decision`,"POST",{decision:"approve"});
     await f.runJobs();
-    assert.equal((await f.store.get(id))!.calendarStatus, "queued");
-    assert.equal(
-      (await f.store.db
-        .prepare("SELECT status FROM jobs WHERE kind='calendar_booking'")
-        .get())!.status,
-      "blocked",
-    );
-    assert.equal(
-      (await f.request("/admin/calendar?start=" + futureMonday())).value
-        .connected,
-      false,
-    );
-  } finally {
-    await f.close();
-  }
+    assert.equal((await f.store.get(id))!.calendarStatus,"queued");
+    assert.equal((await f.store.db.prepare("SELECT status FROM jobs WHERE kind='calendar_booking'").get())!.status,"blocked");
+    assert.equal(f.sent.filter(m=>m[1]==="Your appointment is confirmed").length,0);
+    assert.equal((await f.request("/admin/calendar?start="+futureMonday())).value.connected,false);
+  } finally { await f.close(); }
+});
+test("calendar confirmation waits for an asynchronously generated Meet link", async () => {
+  const f=await fixture({calendar:true});
+  try {
+    let ready=false;
+    f.providers.syncBooking=async()=>({id:"event",start:{},end:{},...(ready?{hangoutLink:"https://meet.google.com/test"}:{})});
+    const b=await f.book(),id=b.value.appointment.id;
+    await f.login();
+    await f.request(`/admin/appointments/${id}/decision`,"POST",{decision:"approve"});
+    await f.runJobs();
+    assert.equal((await f.store.get(id))!.calendarStatus,"queued");
+    assert.equal(f.sent.filter(m=>m[1]==="Your appointment is confirmed").length,0);
+    ready=true;
+    await f.store.db.prepare("UPDATE jobs SET next_run=0 WHERE kind='calendar_booking'").run();
+    await f.runJobs();
+    assert.equal((await f.store.get(id))!.calendarStatus,"synced");
+    assert.equal(f.sent.filter(m=>m[1]==="Your appointment is confirmed").length,1);
+  } finally { await f.close(); }
+});
+test("calendar conflicts never send a confirmation or expose a Meet link", async () => {
+  const f=await fixture({calendar:true});
+  try {
+    f.providers.syncBooking=async()=>{throw new AppError(409,"Calendar conflict. Staff review is required.");};
+    const b=await f.book(),id=b.value.appointment.id;
+    await f.login();
+    await f.request(`/admin/appointments/${id}/decision`,"POST",{decision:"approve"});
+    await f.runJobs();
+    const booking=(await f.store.get(id))!;
+    assert.equal(booking.calendarStatus,"conflict");
+    assert.equal(booking.meetingUrl,undefined);
+    assert.equal(f.sent.filter(m=>m[1]==="Your appointment is confirmed").length,0);
+  } finally { await f.close(); }
+});
+test("legacy future approvals move from payment waiting to Meet generation once", async () => {
+  const f=await fixture({calendar:true});
+  try {
+    const b=await f.book(),id=b.value.appointment.id;
+    const booking=(await f.store.get(id))!;
+    booking.status="confirmed"; booking.paymentStatus="pending"; booking.calendarStatus="waiting_payment";
+    await f.store.put(booking);
+    await f.store.db.prepare("DELETE FROM settings WHERE key=?").run("approval_meet_v1");
+    await createApp(config,f.store,f.providers);
+    await createApp(config,f.store,f.providers);
+    assert.equal((await f.store.get(id))!.calendarStatus,"queued");
+    assert.equal((await f.store.get(id))!.paymentStatus,"not_required");
+    await f.runJobs();
+    assert.equal(f.syncCount(),1);
+  } finally { await f.close(); }
 });
 test("email verification is required to recover a booking on another device", async () => {
   const f = await fixture();
@@ -556,7 +426,7 @@ test("availability blocks preserve appointment requests and sync jobs are retrya
     await f.close();
   }
 });
-test("unconfigured payment and calendar endpoints return explicit setup status", async () => {
+test("appointment checkout is disabled and disconnected calendar is explicit", async () => {
   const f = await fixture({ payments: false });
   try {
     const b = await f.book();
@@ -575,7 +445,7 @@ test("unconfigured payment and calendar endpoints return explicit setup status",
           f.auth(b),
         )
       ).status,
-      503,
+      410,
     );
     assert.deepEqual(
       (await f.request("/admin/calendar?start=" + futureMonday())).value,

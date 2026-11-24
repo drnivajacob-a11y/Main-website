@@ -17,7 +17,7 @@ export function AppointmentStatusCard({appointment, onCheck, onBookAgain, onRetu
         <label>Email<input value={appointment.patientEmail} readOnly autoComplete="off"/></label>
         <label>Phone number<input value={appointment.patientPhone} readOnly autoComplete="off"/></label>
       </div>
-      <div className="appointment-status-pending" role="status"><Clock3 size={19} aria-hidden="true"/><div><strong>Awaiting admin approval</strong><p>{checked ? 'Your request is under review. No payment is due until approval.' : 'Your request has been submitted for review. No payment is due now.'}</p></div></div>
+      <div className="appointment-status-pending" role="status"><Clock3 size={19} aria-hidden="true"/><div><strong>Awaiting admin approval</strong><p>{checked ? 'Your request is under review. Your meeting link will follow once your appointment is approved and confirmed.' : 'Your request has been submitted for review. We’ll share your meeting link after approval and calendar confirmation.'}</p></div></div>
       {error&&<p className="error" role="alert">{error}</p>}<div className="appointment-status-actions"><button type="button" className="primary" disabled={busy} onClick={async () => {setBusy(true);setError('');try{await onCheck();setChecked(true);}catch(err){setError((err as Error).message);}finally{setBusy(false);}}}><Search size={15} aria-hidden="true"/> Check status</button><button type="button" onClick={onBookAgain}><Calendar size={15} aria-hidden="true"/> Book again</button></div>
       <button type="button" className="appointment-status-return" onClick={onReturn}>Return to website</button>
     </section>

@@ -122,7 +122,7 @@ export interface Appointment {
   durationMin: number;
   status: AppointmentStatus;
   paymentStatus?: 'not_required' | 'pending' | 'paid';
-  calendarStatus?: 'waiting_payment' | 'queued' | 'synced' | 'conflict';
+  calendarStatus?: 'waiting_approval' | 'waiting_payment' | 'queued' | 'synced' | 'conflict';
   fee: number;
   meetingUrl?: string;
   notes?: string;

@@ -8,7 +8,7 @@ import { SqliteDatabase, postgresDatabase, type Database } from './database';
 
 export const hash = (value: string) => createHash('sha256').update(value).digest('hex');
 export const secret = () => randomBytes(32).toString('base64url');
-export type Booking = Appointment & { accessHash: string; startMs: number; endMs: number; orderId?: string; paymentId?: string; calendarEventId?: string; calendarStatus: 'waiting_payment' | 'queued' | 'synced' | 'conflict'; };
+export type Booking = Appointment & { accessHash: string; startMs: number; endMs: number; orderId?: string; paymentId?: string; calendarEventId?: string; calendarStatus: 'waiting_approval' | 'waiting_payment' | 'queued' | 'synced' | 'conflict'; };
 export type Job = { id: number; kind: string; bookingId: string; payload: string; attempts: number; status: string; leaseToken: string };
 
 export class Store {

@@ -47,7 +47,7 @@ export function createProviders(config:Config, http:typeof fetch=fetch) {
     const eventId='b'+booking.id.replaceAll('-','');
     const existing=(await listEvents(new Date(booking.startMs-1).toISOString(),new Date(booking.endMs+1).toISOString())).find(event=>event.id===eventId);
     if(existing) return existing;
-    requireValue(!(await busy(booking.startMs,booking.endMs)).length,409,'This paid appointment conflicts with Google Calendar. Staff review is required.');
+    requireValue(!(await busy(booking.startMs,booking.endMs)).length,409,'This appointment conflicts with Google Calendar. Staff review is required.');
     return await google(calendarPath+'?sendUpdates=all&conferenceDataVersion=1',{method:'POST',body:JSON.stringify({id:eventId,summary:'Online consultation',start:{dateTime:new Date(booking.startMs).toISOString(),timeZone:'Asia/Kolkata'},end:{dateTime:new Date(booking.endMs).toISOString(),timeZone:'Asia/Kolkata'},attendees:[{email:booking.patientEmail}],extendedProperties:{private:{nivaBookingId:booking.id}},conferenceData:{createRequest:{requestId:eventId,conferenceSolutionKey:{type:'hangoutsMeet'}}}})}) as CalendarEvent;
   }
   const paymentConfigured=config.enablePayments!==false&&!!(config.razorpayKey&&config.razorpaySecret);

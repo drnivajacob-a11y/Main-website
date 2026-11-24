@@ -26,3 +26,21 @@ test('removing a block addresses only its deterministic app-owned event',async()
   const http:typeof fetch=async(input,init:RequestInit={})=>{if(String(input).includes('oauth2.googleapis.com'))return response({access_token:'a',expires_in:3600});if(init.method==='DELETE'){deleted=String(input);return new Response(null,{status:204});}throw new Error('Unexpected request');};
   await createProviders(config,http).syncBlock({id,start:'2026-11-03T09:00:00Z',end:'2026-11-03T10:00:00Z'},true);assert.ok(deleted.endsWith('/a'+id.replaceAll('-','')));
 });
+
+test('booking requests a unique Google Meet conference without clinical notes',async()=>{
+  let written:any;let insertUrl='';
+  const http:typeof fetch=async(input,init:RequestInit={})=>{
+    const url=String(input);
+    if(url.includes('oauth2.googleapis.com'))return response({access_token:'a',expires_in:3600});
+    if(url.endsWith('/freeBusy'))return response({calendars:{'bookings@example.com':{busy:[]}}});
+    if(init.method==='POST'){insertUrl=url;written=JSON.parse(String(init.body));return response({...written,hangoutLink:'https://meet.google.com/test'});}
+    return response({items:[]});
+  };
+  await createProviders(config,http).syncBooking({id:'12345678-1234-1234-1234-123456789abc',patientEmail:'patient@example.com',reason:'private clinical notes',startMs:Date.now(),endMs:Date.now()+3000000} as any);
+  assert.ok(insertUrl.includes('conferenceDataVersion=1'));
+  assert.ok(insertUrl.includes('sendUpdates=all'));
+  assert.equal(written.conferenceData.createRequest.conferenceSolutionKey.type,'hangoutsMeet');
+  assert.equal(written.conferenceData.createRequest.requestId,written.id);
+  assert.deepEqual(written.attendees,[{email:'patient@example.com'}]);
+  assert.ok(!JSON.stringify(written).includes('private clinical notes'));
+});

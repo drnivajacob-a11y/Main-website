@@ -76,6 +76,20 @@ export async function createApp(
     "Set ADMIN_PASSWORD to at least 10 characters in production.",
   );
   await store.ready;
+  // Upgrade future approvals from the former payment-gated flow once.
+  await store.transaction(async () => {
+    const migrated = await store.db.prepare("SELECT value FROM settings WHERE key=?").get("approval_meet_v1");
+    if (migrated) return;
+    for (const booking of await store.list()) {
+      if (booking.status === "confirmed" && booking.calendarStatus === "waiting_payment" && booking.startMs > Date.now()) {
+        if (booking.paymentStatus !== "paid") booking.paymentStatus = "not_required";
+        booking.calendarStatus = "queued";
+        await store.put(booking);
+        await store.job("calendar_booking", booking.id, {});
+      }
+    }
+    await store.setSetting("approval_meet_v1", true);
+  });
   const app = express();
   app.use(apiFirewall(config.gatewaySecret, config.production));
   app.disable("x-powered-by");
@@ -495,14 +509,14 @@ export async function createApp(
         fee: service!.fee,
         reason,
         status: "pending",
-        paymentStatus: "pending",
+        paymentStatus: "not_required",
         clinicId: "online",
         patientType: "new-patient",
         createdAt: new Date().toISOString(),
         accessHash: hash(accessToken),
         startMs: asDate(date, time),
         endMs: asDate(date, time) + service!.durationMin * 60000,
-        calendarStatus: "waiting_payment",
+        calendarStatus: "waiting_approval",
       };
       const response = await store.transaction(async () => {
         const previous = await store.db
@@ -692,6 +706,10 @@ export async function createApp(
           "The appointment time has passed.",
         );
         b!.status = status;
+        if (decision === "approve") {
+          if (b!.paymentStatus !== "paid") b!.paymentStatus = "not_required";
+          b!.calendarStatus = "queued";
+        }
         await store.put(b!);
         await store.audit(id, decision);
         if (decision === "approve") {
@@ -699,6 +717,7 @@ export async function createApp(
             .prepare("INSERT INTO access_grants VALUES(?,?,?)")
             .run(hash(token), id, Date.now() + 30 * 86400000);
           await store.job("approval_email", id, { token });
+          await store.job("calendar_booking", id, {});
         } else await store.job("decline_email", id, {});
       });
       res.json({ appointment: publicBooking((await store.get(id))!) });
@@ -983,40 +1002,8 @@ export async function createApp(
   app.post(
     "/api/appointments/:id/payment/order",
     asyncRoute(async (req, res) => {
-      const b = await patient(req);
-      requireValue(
-        b.status === "confirmed" &&
-          b.paymentStatus !== "paid" &&
-          b.startMs > Date.now(),
-        409,
-        "Payment is available only for an approved future appointment.",
-      );
-      const order = await store.transaction(async () => {
-        const fresh = (await store.get(b.id))!;
-        requireValue(
-          fresh.status === "confirmed" &&
-            fresh.paymentStatus !== "paid" &&
-            fresh.startMs > Date.now(),
-          409,
-          "Payment is available only for an approved future appointment.",
-        );
-        if (fresh.orderId) return { id: fresh.orderId };
-        requireValue(
-          await externalAvailable(fresh.startMs, fresh.endMs),
-          409,
-          "The calendar slot has changed. Contact the practice before paying.",
-        );
-        const order = await providers.createOrder(fresh);
-        fresh.orderId = order.id;
-        await store.put(fresh);
-        return order;
-      });
-      res.json({
-        orderId: order.id,
-        key: config.razorpayKey,
-        amount: b.fee * 100,
-        currency: "INR",
-      });
+      await patient(req);
+      throw new AppError(410, "Online payment is no longer required for appointments.");
     }),
   );
   async function completePayment(id: string, payment: any) {
@@ -1111,11 +1098,12 @@ export async function createApp(
           b = await store.get(job.bookingId);
         if (job.kind === "calendar_booking") {
           requireValue(
-            b?.paymentStatus === "paid",
+            b?.status === "confirmed",
             409,
-            "Payment is required before calendar confirmation.",
+            "Admin approval is required before calendar confirmation.",
           );
           const event = await providers.syncBooking(b!);
+          requireValue(event.hangoutLink && /^https:\/\/meet\.google\.com\//.test(event.hangoutLink), 502, "Google Meet link is still being generated. Calendar synchronization will retry.");
           await store.transaction(async () => {
             const fresh = (await store.get(job.bookingId))!;
             fresh.calendarEventId = event.id;
@@ -1166,7 +1154,7 @@ export async function createApp(
             text = `Your code is ${payload.code}. It expires in 10 minutes. If you did not request it, ignore this email.`;
           } else if (job.kind === "approval_email") {
             subject = "Your appointment request is approved";
-            text = `Your appointment request has been approved. Continue to payment using your private access link:\n${config.appUrl.replace(/\/$/, "")}/#booking?appointment=${b!.id}&token=${payload.token}\nYour calendar booking is confirmed after successful payment.`;
+            text = `Your appointment request has been approved. Your Google Meet link will appear at your private appointment link once calendar setup is complete:\n${config.appUrl.replace(/\/$/, "")}/#booking?appointment=${b!.id}&token=${payload.token}\nNo online payment is required. We will email your meeting link once the appointment is confirmed in Google Calendar.`;
           } else if (job.kind === "decline_email") {
             subject = "Update on your appointment request";
             text =
