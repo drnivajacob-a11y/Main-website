@@ -24,7 +24,13 @@ export const BookingWorkspace = () => {
  const [month,setMonth] = useState(() => new Intl.DateTimeFormat('en-CA',{timeZone:'Asia/Kolkata',year:'numeric',month:'2-digit'}).format(new Date()).slice(0,7));
  const [availability,setAvailability] = useState<Record<string,string[]>>({});
  const [availabilityError,setAvailabilityError] = useState('');
- useEffect(()=>{let active=true;setAvailability({});setAvailabilityError('');api<{byDate:Record<string,string[]>}>(`/availability?month=${month}&serviceId=${service.id}`).then(data=>{if(active)setAvailability(data.byDate);}).catch(err=>{if(active)setAvailabilityError(err.message);});return()=>{active=false;};},[month,service.id]);
+ useEffect(()=>{
+   let active=true,loading=false;setAvailability({});setAvailabilityError('');
+   const refresh=async()=>{if(loading)return;loading=true;try{const data=await api<{byDate:Record<string,string[]>}>(`/availability?month=${month}&serviceId=${service.id}`);if(active){setAvailability(data.byDate);setAvailabilityError('');}}catch(err){if(active){setAvailability({});setAvailabilityError((err as Error).message);}}finally{loading=false;}};
+   void refresh();const timer=window.setInterval(()=>{if(!document.hidden)void refresh();},30000);
+   const visible=()=>{if(!document.hidden)void refresh();};document.addEventListener('visibilitychange',visible);window.addEventListener('focus',visible);
+   return()=>{active=false;window.clearInterval(timer);document.removeEventListener('visibilitychange',visible);window.removeEventListener('focus',visible);};
+ },[month,service.id]);
  const slots = availability[date] || [];
 
  useEffect(() => {

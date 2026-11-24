@@ -28,19 +28,40 @@ test('removing a block addresses only its deterministic app-owned event',async()
 });
 
 test('booking requests a unique Google Meet conference without clinical notes',async()=>{
-  let written:any;let insertUrl='';
+  let written:any;let insertUrl='';let invitationUrl='';
   const http:typeof fetch=async(input,init:RequestInit={})=>{
     const url=String(input);
     if(url.includes('oauth2.googleapis.com'))return response({access_token:'a',expires_in:3600});
     if(url.endsWith('/freeBusy'))return response({calendars:{'bookings@example.com':{busy:[]}}});
     if(init.method==='POST'){insertUrl=url;written=JSON.parse(String(init.body));return response({...written,hangoutLink:'https://meet.google.com/test'});}
+    if(init.method==='PATCH'){invitationUrl=url;written={...written,...JSON.parse(String(init.body))};return response({...written,hangoutLink:'https://meet.google.com/test'});}
     return response({items:[]});
   };
   await createProviders(config,http).syncBooking({id:'12345678-1234-1234-1234-123456789abc',patientEmail:'patient@example.com',reason:'private clinical notes',startMs:Date.now(),endMs:Date.now()+3000000} as any);
   assert.ok(insertUrl.includes('conferenceDataVersion=1'));
-  assert.ok(insertUrl.includes('sendUpdates=all'));
+  assert.ok(insertUrl.includes('sendUpdates=none'));
+  assert.ok(invitationUrl.includes('sendUpdates=all'));
   assert.equal(written.conferenceData.createRequest.conferenceSolutionKey.type,'hangoutsMeet');
   assert.equal(written.conferenceData.createRequest.requestId,written.id);
   assert.deepEqual(written.attendees,[{email:'patient@example.com'}]);
   assert.ok(!JSON.stringify(written).includes('private clinical notes'));
+});
+
+test('Google sends the calendar invitation only after the Meet link is ready, once',async()=>{
+ const booking={id:'12345678-1234-1234-1234-123456789abc',patientEmail:'patient@example.com',startMs:Date.now()+600000,endMs:Date.now()+3600000} as any;
+ let event:any;let invited=0;let created=0;
+ const http:typeof fetch=async(input,init:RequestInit={})=>{
+  const url=String(input);
+  if(url.includes('oauth2.googleapis.com'))return response({access_token:'a',expires_in:3600});
+  if(url.endsWith('/freeBusy'))return response({calendars:{'bookings@example.com':{busy:[]}}});
+  if(init.method==='PATCH'){assert.ok(event.hangoutLink);assert.ok(url.includes('sendUpdates=all'));invited++;event={...event,...JSON.parse(String(init.body))};return response(event);}
+  if(init.method==='POST'){created++;event=JSON.parse(String(init.body));assert.equal(event.attendees,undefined);return response(event);}
+  return response({items:event?[event]:[]});
+ };
+ const api=createProviders(config,http);
+ assert.equal((await api.syncBooking(booking)).hangoutLink,undefined);
+ assert.equal(invited,0);
+ event.hangoutLink='https://meet.google.com/test';
+ await api.syncBooking(booking);await api.syncBooking(booking);
+ assert.equal(created,1);assert.equal(invited,1);
 });

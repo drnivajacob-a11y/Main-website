@@ -36,6 +36,7 @@ const payload = () => ({
 async function fixture(
   options: {
     calendar?: boolean;
+    calendarSlots?: boolean;
     payments?: boolean;
     database?: string;
   } = {},
@@ -51,6 +52,7 @@ async function fixture(
     mailConfigured: true,
     busy: async () => [],
     listEvents: async () => [],
+    getBookingEvent: async (b:any)=>({id:b.calendarEventId,start:{dateTime:new Date(b.startMs).toISOString()},end:{dateTime:new Date(b.endMs).toISOString()},hangoutLink:b.meetingUrl}),
     createOrder: async () => ({ id: "order_123" }),
     getPayment: async () => payment,
     sendMail: async (...args: any[]) => {
@@ -72,7 +74,7 @@ async function fixture(
     providers.createOrder = async () => {
       throw new AppError(503, "Live payments are not configured yet.");
     };
-  const system = await createApp(config, store, providers);
+  const system = await createApp({...config,calendarSlots:options.calendarSlots}, store, providers);
   const server = system.app.listen(0, "127.0.0.1");
   await new Promise<void>((r) => server.once("listening", r));
   const base = `http://127.0.0.1:${(server.address() as any).port}`;
@@ -894,4 +896,56 @@ test('empty JSON logout requests revoke sessions and repeated logout clears expi
     assert.equal((await f.request('/admin/logout','POST')).status,200);
     assert.equal((await f.request('/admin/logout','POST',undefined,{Origin:'https://untrusted.example'})).status,403);
   }finally{await f.close();}
+});
+
+test("Google availability slots move live, hold during review and reopen on decline", async()=>{
+  const f=await fixture({calendar:true,calendarSlots:true});
+  try {
+    const date=futureMonday();
+    let time="11:30";
+    f.providers.listEvents=async()=>[{id:"available",summary:"Niva availability · Consultation",transparency:"transparent",start:{dateTime:`${date}T${time}:00+05:30`},end:{dateTime:`${date}T12:00:00+05:30`}}];
+    const available=()=>f.request(`/availability?month=${date.slice(0,7)}&serviceId=consultation`);
+    assert.deepEqual((await available()).value.byDate[date],["11:30"]);
+    // Editing the availability event in Google changes the offered start.
+    time="11:40";
+    assert.deepEqual((await available()).value.byDate[date],["11:40"]);
+    const stale=await f.request("/appointments","POST",{...payload(),time:"11:30"},{"Idempotency-Key":randomUUID()});
+    assert.equal(stale.status,409);
+    const results=await Promise.all([1,2].map(()=>f.request("/appointments","POST",{...payload(),time:"11:40"},{"Idempotency-Key":randomUUID()})));
+    assert.deepEqual(results.map(r=>r.status).sort(),[201,409]);
+    assert.deepEqual((await available()).value.byDate[date],[]);
+    await f.login();
+    const id=results.find(r=>r.status===201)!.value.appointment.id;
+    await f.request(`/admin/appointments/${id}/decision`,"POST",{decision:"decline"});
+    assert.deepEqual((await available()).value.byDate[date],["11:40"]);
+    f.providers.busy=async()=>[{start:`${date}T11:40:00+05:30`,end:`${date}T12:00:00+05:30`}];
+    assert.deepEqual((await available()).value.byDate[date],[]);
+    f.providers.busy=async()=>[];
+    f.providers.listEvents=async()=>[];
+    assert.deepEqual((await available()).value.byDate[date],[]);
+  } finally {await f.close();}
+});
+
+test("calendar-managed availability fails closed before the account is connected",async()=>{
+ const f=await fixture({calendarSlots:true});
+ try {
+  assert.equal((await f.request(`/availability?month=${futureMonday().slice(0,7)}&serviceId=consultation`)).status,503);
+  assert.equal((await f.book()).status,503);
+  assert.equal((await f.store.list()).length,0);
+ }finally{await f.close();}
+});
+
+test("patient status reflects Google reschedules, meeting-link changes and cancellation",async()=>{
+ const f=await fixture({calendar:true});
+ try{
+  const b=await f.book(),id=b.value.appointment.id;
+  await f.login();await f.request(`/admin/appointments/${id}/decision`,"POST",{decision:"approve"});await f.runJobs();
+  const date=futureMonday();
+  f.providers.getBookingEvent=async()=>({id:"event",start:{dateTime:`${date}T14:15:00+05:30`},end:{dateTime:`${date}T15:05:00+05:30`},hangoutLink:"https://meet.google.com/changed"});
+  const moved=await f.request(`/appointments/${id}`,"GET",undefined,f.auth(b));
+  assert.equal(moved.status,200);assert.equal(moved.value.appointment.time,"14:15");assert.equal(moved.value.appointment.durationMin,50);assert.equal(moved.value.appointment.meetingUrl,"https://meet.google.com/changed");
+  f.providers.getBookingEvent=async()=>null;
+  const cancelled=await f.request(`/appointments/${id}`,"GET",undefined,f.auth(b));
+  assert.equal(cancelled.value.appointment.status,"cancelled");assert.equal(cancelled.value.appointment.meetingUrl,undefined);
+ }finally{await f.close();}
 });

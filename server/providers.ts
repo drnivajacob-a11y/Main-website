@@ -1,7 +1,7 @@
 import { createHmac, timingSafeEqual } from 'node:crypto';
 import type { Booking } from './store';
 export type Config = {
-  encryptionKey?:string; gatewaySecret?:string; enablePayments?:boolean; enableCalendar?:boolean; enableEmail?:boolean;
+  encryptionKey?:string; gatewaySecret?:string; enablePayments?:boolean; enableCalendar?:boolean; enableEmail?:boolean; calendarSlots?:boolean;
   appUrl: string; adminPassword: string; production: boolean; databasePath: string;
   razorpayKey?: string; razorpaySecret?: string; webhookSecret?: string;
   resendKey?: string; mailFrom?: string;
@@ -13,23 +13,24 @@ export const validHmac = (body:string|Buffer,signature:string|undefined,key:stri
   if(typeof signature!=='string' || !/^[0-9a-f]{64}$/i.test(signature)) return false;
   return timingSafeEqual(Buffer.from(signature,'hex'),createHmac('sha256',key).update(body).digest());
 };
-export type CalendarEvent = {id:string;summary?:string;start:{dateTime?:string;date?:string};end:{dateTime?:string;date?:string};htmlLink?:string;hangoutLink?:string;status?:string};
+export type CalendarEvent = {id:string;summary?:string;start:{dateTime?:string;date?:string};end:{dateTime?:string;date?:string};htmlLink?:string;hangoutLink?:string;status?:string;attendees?:{email:string;[key:string]:unknown}[];transparency?:string;extendedProperties?:{private?:Record<string,string>}};
 export function createProviders(config:Config, http:typeof fetch=fetch) {
-  async function json(url:string,init:RequestInit={}) {
+  async function json(url:string,init:RequestInit={},missingOkay=false) {
     const response=await http(url,{...init,redirect:'error',signal:AbortSignal.timeout(15_000)});
     if(init.method==='DELETE' && (response.status===404||response.status===204)) return {};
+    if(missingOkay && response.status===404)return null;
     if(!response.ok) throw new AppError(502,`Provider request failed (${response.status}).`);
     return response.json() as Promise<any>;
   }
   const calendarConfigured=config.enableCalendar!==false&&!!(config.calendarId&&config.googleClientId&&config.googleClientSecret&&config.googleRefreshToken);
   let googleToken={value:'',expires:0};
-  async function google(path:string,init:RequestInit={}) {
+  async function google(path:string,init:RequestInit={},missingOkay=false) {
     requireValue(calendarConfigured,503,'Google Calendar is not connected yet.');
     if(googleToken.expires<Date.now()) {
       const data=await json('https://oauth2.googleapis.com/token',{method:'POST',headers:{'Content-Type':'application/x-www-form-urlencoded'},body:new URLSearchParams({client_id:config.googleClientId!,client_secret:config.googleClientSecret!,refresh_token:config.googleRefreshToken!,grant_type:'refresh_token'})});
       googleToken={value:data.access_token,expires:Date.now()+(Number(data.expires_in)-60)*1000};
     }
-    return json(`https://www.googleapis.com/calendar/v3/${path}`,{...init,headers:{'Content-Type':'application/json',Authorization:`Bearer ${googleToken.value}`,...init.headers}});
+    return json(`https://www.googleapis.com/calendar/v3/${path}`,{...init,headers:{'Content-Type':'application/json',Authorization:`Bearer ${googleToken.value}`,...init.headers}},missingOkay);
   }
   const calendarPath=`calendars/${encodeURIComponent(config.calendarId||'')}/events`;
   async function listEvents(start:string,end:string):Promise<CalendarEvent[]> {
@@ -46,9 +47,16 @@ export function createProviders(config:Config, http:typeof fetch=fetch) {
     // A deterministic Google event ID makes retries safe, including a timeout after insertion.
     const eventId='b'+booking.id.replaceAll('-','');
     const existing=(await listEvents(new Date(booking.startMs-1).toISOString(),new Date(booking.endMs+1).toISOString())).find(event=>event.id===eventId);
-    if(existing) return existing;
-    requireValue(!(await busy(booking.startMs,booking.endMs)).length,409,'This appointment conflicts with Google Calendar. Staff review is required.');
-    return await google(calendarPath+'?sendUpdates=all&conferenceDataVersion=1',{method:'POST',body:JSON.stringify({id:eventId,summary:'Online consultation',start:{dateTime:new Date(booking.startMs).toISOString(),timeZone:'Asia/Kolkata'},end:{dateTime:new Date(booking.endMs).toISOString(),timeZone:'Asia/Kolkata'},attendees:[{email:booking.patientEmail}],extendedProperties:{private:{nivaBookingId:booking.id}},conferenceData:{createRequest:{requestId:eventId,conferenceSolutionKey:{type:'hangoutsMeet'}}}})}) as CalendarEvent;
+    let event=existing;
+    if(!event) {
+      requireValue(!(await busy(booking.startMs,booking.endMs)).length,409,'This appointment conflicts with Google Calendar. Staff review is required.');
+      // Generate the conference before inviting the patient, so the invitation has its join link.
+      event=await google(calendarPath+'?sendUpdates=none&conferenceDataVersion=1',{method:'POST',body:JSON.stringify({id:eventId,summary:'Online consultation',start:{dateTime:new Date(booking.startMs).toISOString(),timeZone:'Asia/Kolkata'},end:{dateTime:new Date(booking.endMs).toISOString(),timeZone:'Asia/Kolkata'},extendedProperties:{private:{nivaBookingId:booking.id}},conferenceData:{createRequest:{requestId:eventId,conferenceSolutionKey:{type:'hangoutsMeet'}}}})}) as CalendarEvent;
+    }
+    if(event.hangoutLink && /^https:\/\/meet\.google\.com\//.test(event.hangoutLink) && !(event.attendees||[]).some(guest=>guest.email.toLowerCase()===booking.patientEmail.toLowerCase())) {
+      event=await google(`${calendarPath}/${eventId}?sendUpdates=all`,{method:'PATCH',body:JSON.stringify({attendees:[...(event.attendees||[]),{email:booking.patientEmail}]})}) as CalendarEvent;
+    }
+    return event;
   }
   const paymentConfigured=config.enablePayments!==false&&!!(config.razorpayKey&&config.razorpaySecret);
   async function razorpay(path:string,init:RequestInit={}) {
@@ -57,6 +65,7 @@ export function createProviders(config:Config, http:typeof fetch=fetch) {
   }
   return {
     calendarConfigured,paymentConfigured,mailConfigured:config.enableEmail!==false&&!!(config.resendKey&&config.mailFrom),listEvents,busy,syncBooking,
+    getBookingEvent:(booking:Booking)=>google(`${calendarPath}/${encodeURIComponent(booking.calendarEventId||('b'+booking.id.replaceAll('-','')))}`,{},true) as Promise<CalendarEvent|null>,
     async syncBlock(block:{id:string;start:string;end:string},remove:boolean) {
       const id='a'+block.id.replaceAll('-','');
       if(remove){await google(`${calendarPath}/${id}`,{method:'DELETE'});return;}

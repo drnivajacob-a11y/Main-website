@@ -19,7 +19,7 @@ export function vercelConfig(env: Environment): Config {
     production: true, appUrl: new URL(appUrl).origin, databasePath: database,
     adminPassword: env.ADMIN_PASSWORD, encryptionKey: env.DATA_ENCRYPTION_KEY,
     gatewaySecret: hash(`niva-vercel-boundary:${env.DATA_ENCRYPTION_KEY}`),
-    enablePayments: env.ENABLE_PAYMENTS === 'true', enableCalendar: env.ENABLE_CALENDAR === 'true', enableEmail: env.ENABLE_EMAIL === 'true',
+    enablePayments: env.ENABLE_PAYMENTS === 'true', enableCalendar: env.ENABLE_CALENDAR === 'true', calendarSlots: env.GOOGLE_CALENDAR_SLOTS === 'true', enableEmail: env.ENABLE_EMAIL === 'true',
     razorpayKey: env.RAZORPAY_KEY_ID, razorpaySecret: env.RAZORPAY_KEY_SECRET, webhookSecret: env.RAZORPAY_WEBHOOK_SECRET,
     resendKey: env.RESEND_API_KEY, mailFrom: env.MAIL_FROM,
     calendarId: env.GOOGLE_CALENDAR_ID, googleClientId: env.GOOGLE_CLIENT_ID, googleClientSecret: env.GOOGLE_CLIENT_SECRET, googleRefreshToken: env.GOOGLE_REFRESH_TOKEN,

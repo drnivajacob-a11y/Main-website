@@ -1,3 +1,4 @@
+import { calendarSlotStarts, calendarSlotMatches } from './calendarSlots';
 import { apiFirewall } from "./firewall";
 import {
   eventRegistrationRoutes,
@@ -321,11 +322,9 @@ export async function createApp(
     });
     const hours = snapshot.hours.find((h) => h.day === day);
     if (
-      !hours?.enabled ||
+      (!(config.calendarSlots && providers.calendarConfigured) && (!hours?.enabled || minutes(time) < minutes(hours.startTime) || minutes(time) + duration > minutes(hours.endTime))) ||
       start < Date.now() + 15 * 60000 ||
-      start > Date.now() + 180 * 86400000 ||
-      minutes(time) < minutes(hours.startTime) ||
-      minutes(time) + duration > minutes(hours.endTime)
+      start > Date.now() + 180 * 86400000
     )
       return false;
     if (
@@ -338,6 +337,7 @@ export async function createApp(
       (b) =>
         b.id !== excludeId &&
         !["rejected", "cancelled"].includes(b.status) &&
+        !(providers.calendarConfigured && b.calendarStatus === "synced") &&
         b.startMs < end &&
         b.endMs > start,
     );
@@ -356,16 +356,20 @@ export async function createApp(
       excludeId,
     );
   }
-  async function externalAvailable(start: number, end: number) {
-    return (
-      !providers.calendarConfigured ||
-      !(await providers.busy(start, end)).length
-    );
+  async function externalAvailable(start: number, end: number, serviceId?: string) {
+    requireValue(!config.calendarSlots || providers.calendarConfigured,503,"Google Calendar must be connected before calendar-managed slots can be booked.");
+    if (!providers.calendarConfigured) return true;
+    if (config.calendarSlots) {
+      const events = await providers.listEvents(new Date(start).toISOString(),new Date(end).toISOString());
+      if (!events.some(event=>calendarSlotMatches(event,start,end,serviceId === "consultation"))) return false;
+    }
+    return !(await providers.busy(start,end)).length;
   }
   app.get(
     "/api/availability",
     asyncRoute(async (req, res) => {
       await rate(req, "availability", 120);
+      requireValue(!config.calendarSlots || providers.calendarConfigured,503,"Google Calendar availability is not connected yet.");
       const month = String(req.query.month || ""),
         service = SERVICES.find((s) => s.id === req.query.serviceId);
       requireValue(
@@ -386,15 +390,18 @@ export async function createApp(
       const busy = providers.calendarConfigured
         ? await providers.busy(start, end)
         : [];
+      const events = config.calendarSlots && providers.calendarConfigured
+        ? await providers.listEvents(new Date(start).toISOString(),new Date(end).toISOString()) : null;
       const snapshot = await availabilitySnapshot();
       const byDate: Record<string, string[]> = {};
       for (let day = 1; day <= 31; day++) {
         const date = month + "-" + String(day).padStart(2, "0");
         if (!validDate(date)) break;
         byDate[date] = [];
-        for (let i = 0; i < 48; i++) {
-          const time = `${String(Math.floor(i / 2)).padStart(2, "0")}:${i % 2 ? "30" : "00"}`,
-            ms = asDate(date, time);
+        const times = events ? calendarSlotStarts(events,date,service!.durationMin,service!.id === "consultation")
+          : Array.from({length:48},(_,i)=>`${String(Math.floor(i/2)).padStart(2,"0")}:${i%2?"30":"00"}`);
+        for (const time of times) {
+          const ms = asDate(date,time);
           if (
             availableIn(snapshot, date, time, service!.durationMin) &&
             !busy.some(
@@ -452,7 +459,8 @@ export async function createApp(
         service &&
           validDate(date) &&
           typeof time === "string" &&
-          /^(?:[01]\d|2[0-3]):(?:00|30)$/.test(time) &&
+          /^(?:[01]\d|2[0-3]):[0-5]\d$/.test(time) &&
+          (config.calendarSlots && providers.calendarConfigured || minutes(time) % 30 === 0) &&
           typeof reason === "string" &&
           reason.length <= 1000,
         400,
@@ -490,6 +498,7 @@ export async function createApp(
         await externalAvailable(
           asDate(date, time),
           asDate(date, time) + service!.durationMin * 60000,
+          service!.id,
         ),
         409,
         "This time is no longer available. Choose another slot.",
@@ -553,7 +562,31 @@ export async function createApp(
     "/api/appointments/:id",
     asyncRoute(async (req, res, next) => {
       try {
-        res.json({ appointment: publicBooking(await patient(req)) });
+        let booking=await patient(req);
+        if(providers.calendarConfigured && booking.status === "confirmed" && booking.calendarStatus === "synced") {
+          const event=await providers.getBookingEvent(booking);
+          await store.transaction(async()=>{
+            const current=(await store.get(booking.id))!;
+            if(current.status!=="confirmed" || current.calendarStatus!=="synced" || current.calendarEventId!==booking.calendarEventId){booking=current;return;}
+            if(!event || event.status==="cancelled"){
+              current.status="cancelled";delete current.meetingUrl;
+            }else{
+              const start=Date.parse(event.start.dateTime||""),end=Date.parse(event.end.dateTime||"");
+              if(Number.isFinite(start)&&Number.isFinite(end)&&end>start){
+                current.startMs=start;current.endMs=end;current.date=dateKey(start);
+                current.time=new Intl.DateTimeFormat("en-GB",{timeZone:"Asia/Kolkata",hour:"2-digit",minute:"2-digit",hourCycle:"h23"}).format(start);
+                current.durationMin=Math.round((end-start)/60000);
+                if(event.hangoutLink && /^https:\/\/meet\.google\.com\//.test(event.hangoutLink))current.meetingUrl=event.hangoutLink;
+                else delete current.meetingUrl;
+              }else{
+                current.calendarStatus="conflict";delete current.meetingUrl;
+              }
+            }
+            if(JSON.stringify(current)!==JSON.stringify(booking))await store.put(current);
+            booking=current;
+          });
+        }
+        res.json({ appointment: publicBooking(booking) });
       } catch (error) {
         next(error);
       }
@@ -1102,6 +1135,7 @@ export async function createApp(
             409,
             "Admin approval is required before calendar confirmation.",
           );
+          requireValue(b!.startMs > Date.now(), 409, "The appointment time has passed. Staff review is required before calendar confirmation.");
           const event = await providers.syncBooking(b!);
           requireValue(event.hangoutLink && /^https:\/\/meet\.google\.com\//.test(event.hangoutLink), 502, "Google Meet link is still being generated. Calendar synchronization will retry.");
           await store.transaction(async () => {

@@ -11,6 +11,7 @@ const config: Config = {
   gatewaySecret: process.env.GATEWAY_SECRET,
   enablePayments: process.env.ENABLE_PAYMENTS === "true",
   enableCalendar: process.env.ENABLE_CALENDAR === "true",
+  calendarSlots: process.env.GOOGLE_CALENDAR_SLOTS === "true",
   enableEmail: process.env.ENABLE_EMAIL === "true",
   production,
   appUrl: process.env.APP_URL || "http://localhost:3000",

@@ -38,22 +38,23 @@ Vercel's managed platform protection is the outer layer in this deployment; API 
 
 1. `GET /api/availability?month=YYYY-MM&serviceId=...` returns slots using server-owned prices, durations and hours. A configured Google calendar removes busy intervals; provider errors fail closed.
 2. `POST /api/appointments` accepts name, email, international phone, date, time and serviceId, with a unique `Idempotency-Key` header. The response includes the appointment and a private access token. A shared database transaction prevents overlapping requests and duplicate retries. Client-supplied fee, status and payment fields are ignored.
-3. An authenticated admin approves or declines through `POST /api/admin/appointments/:id/decision`. Approval queues a private payment-access email; it does not create a Google event.
-4. The approved patient requests `/api/appointments/:id/payment/order`. The backend creates or reuses the order for the stored price.
-5. `/payment/verify` validates the payment signature and independently checks captured status, amount, currency and order. Signed `payment.captured` webhooks provide the same fallback. Browser success alone cannot mark a booking paid.
-6. Verified capture queues calendar confirmation, then the final email. Missing configuration remains blocked/retryable; conflicts require staff review.
+3. An authenticated admin approves or declines through `POST /api/admin/appointments/:id/decision`. Declining releases the interval. Approval queues a Google Calendar appointment and a private status-access email.
+4. Calendar synchronization creates an app-owned event and unique Google Meet conference. It waits for a valid meeting link before marking the calendar synchronized and queuing the confirmation email.
+5. Online appointment checkout is disabled (the order endpoint returns HTTP 410). Missing provider configuration remains blocked/retryable; calendar conflicts require staff review.
 
-Private status and checkout endpoints require the booking's bearer access token. The browser retains it in sessionStorage. Recovery on another device requires an emailed, single-use verification code through `/api/lookup/start` and `/api/lookup/verify`. With email disabled, existing access links still work but cross-device recovery reports setup pending.
+When Google Calendar is connected, an approved patient’s status refresh also reads its app-owned event and updates rescheduled times, duration, Meet link or cancellation.
 
-Pending and approved requests hold intervals in this application's database. They do not block the independent Google booking page until a paid event is synced. Google and payment systems cannot share an atomic transaction: conflicts are flagged for staff review. Automatic refunds are not implemented.
+Private status endpoints require the booking's bearer access token. The browser retains it in sessionStorage. Recovery on another device requires an emailed, single-use verification code through `/api/lookup/start` and `/api/lookup/verify`. With email disabled, existing access links still work but cross-device recovery reports setup pending.
+
+Pending and unsynced approved requests hold intervals in this application's database. They do not block an independent Google booking page until approval creates the calendar event. Website holds and Google Calendar writes cannot share an atomic transaction: external conflicts are flagged for staff review. Once synchronized, Google's current busy times determine availability.
 
 ## Providers and background delivery
 
 Providers are intentionally off until ENABLE_CALENDAR, ENABLE_PAYMENTS or ENABLE_EMAIL is set to `true` along with the respective credentials:
 
 - **Google:** GOOGLE_CALENDAR_ID, GOOGLE_CLIENT_ID, GOOGLE_CLIENT_SECRET and GOOGLE_REFRESH_TOKEN. Authorize the calendar owner with `calendar.events` and `calendar.events.freebusy`. The public appointment-schedule URL is not a Calendar ID.
-- **Razorpay:** RAZORPAY_KEY_ID, RAZORPAY_KEY_SECRET and RAZORPAY_WEBHOOK_SECRET. Configure automatic capture and the `payment.captured` webhook at `/api/webhooks/razorpay`. Test calendar handling and test-mode payments before enabling live charges.
-- **Email:** RESEND_API_KEY and a verified MAIL_FROM sender. Approval links carry private credentials in the URL fragment. Clinical reasons are excluded from email bodies and calendar titles.
+- **Razorpay (event registrations only):** RAZORPAY_KEY_ID, RAZORPAY_KEY_SECRET and RAZORPAY_WEBHOOK_SECRET. Configure automatic capture and the `payment.captured` webhook at `/api/webhooks/razorpay`. Test calendar handling and test-mode payments before enabling live charges.
+- **Email:** Google Calendar sends the guest invitation after the unique Meet link is ready; this works independently of the app mailer. Separate approval/status emails and cross-device verification use RESEND_API_KEY and a verified MAIL_FROM sender. Approval links carry private credentials in the URL fragment. Clinical reasons are excluded from email bodies and calendar titles.
 
 On Vercel, successful API activity triggers queued work through `waitUntil`. Jobs use database leases so concurrent instances do not claim the same active job; expired leases can be recovered. Provider calls use idempotent identifiers where supported. Temporary failures use capped exponential retries. The Hobby-compatible daily cron (`0 0 * * *`, UTC) calls `/api/cron/jobs` with CRON_SECRET as a fallback. There is no ten-second timer on Vercel, and retries during an idle period may wait for activity or the next cron. The persistent local Node launcher retains its ten-second timer.
 
@@ -80,3 +81,20 @@ npm run build
 ```
 
 Tests cover authentication, cross-site rejection, encrypted storage, authoritative pricing, interval conflicts, concurrent idempotency, single-use recovery, payment verification, provider adapters and leased jobs. For a persistent Node installation, `npm start` runs the filtering gateway and private API. `npm run backup` snapshots **local SQLite only**; use the managed Postgres provider's backup and restore facilities for Vercel. Protect and retain the encryption key separately, and test restores before relying on real data.
+
+
+## Calendar-managed appointment slots
+
+Set `GOOGLE_CALENDAR_SLOTS=true` only after connecting Calendar and creating the availability events. The website reads these timed events, with `transparency: transparent` (Google Calendar "Free"), as exact bookable starts:
+
+- `Niva availability · Consultation`: a window fitting the 20-minute consultation.
+- `Niva availability · Session`: a window fitting 50-minute therapy or 75-minute couple therapy.
+
+These may be recurring Monday–Saturday events. Moving, deleting or shortening an occurrence changes public availability on the next refresh. Ordinary busy calendar events remove overlapping times. Availability events contain no patient details. A 50-minute window does not offer a 75-minute couple appointment.
+
+New requests immediately hold their entire duration in the shared database, including during admin review; simultaneous requests are serialized. Declining releases the hold. Approval queues the calendar event, unique Meet conference and confirmation email. Google connection failures never mark a request calendar-confirmed. Patient availability refreshes every 30 seconds and on returning to the tab; requests revalidate calendar availability on submission. Synced appointments rely on Google's current busy times so moving them in Calendar releases the former time.
+
+This is a custom schedule in Google Calendar; it does not edit Google's separate Appointment Schedules booking-page configuration. Event changes are polled, not instantaneous push updates. Calendar credentials and email delivery must be configured before this works live.
+
+
+One-time Calendar template setup: `node scripts/calendar-slots.mjs` prints a dry-run schedule. With the four Google variables supplied securely in the process environment, `node scripts/calendar-slots.mjs --apply` creates recurring private, Free availability windows Monday–Saturday. Repeating the command preserves existing app-owned templates and does not overwrite later edits. `--include-consultations` also creates the three consultation windows; leave it off on a session-only schedule. The first four session windows allow a 75-minute couple session; the final 19:30 window ends at 20:20 and therefore fits only a 50-minute session. Enable `GOOGLE_CALENDAR_SLOTS` only after verifying these events in the correct calendar.
