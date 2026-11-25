@@ -279,6 +279,22 @@ test("missing calendar credentials keep approved sync jobs blocked and retryable
     assert.equal((await f.request("/admin/calendar?start="+futureMonday())).value.connected,false);
   } finally { await f.close(); }
 });
+test("weekly appointment view excludes recurring availability templates", async () => {
+  const f=await fixture({calendar:true});
+  try {
+    await f.login();
+    const start={dateTime:`${futureMonday()}T12:00:00+05:30`};
+    const end={dateTime:`${futureMonday()}T13:15:00+05:30`};
+    f.providers.listEvents=async()=>[
+      {id:"window",summary:"Niva availability · Session",start,end,transparency:"transparent"},
+      {id:"renamed-window",summary:"Updated window",start,end,extendedProperties:{private:{nivaAvailability:"consultation"}}},
+      {id:"appointment",summary:"Online consultation",start,end},
+    ];
+    const result=await f.request("/admin/calendar?start="+futureMonday());
+    assert.equal(result.status,200);
+    assert.deepEqual(result.value.events.map((event:any)=>event.id),["appointment"]);
+  } finally {await f.close();}
+});
 test("calendar confirmation waits for an asynchronously generated Meet link", async () => {
   const f=await fixture({calendar:true});
   try {

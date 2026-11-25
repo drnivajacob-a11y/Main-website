@@ -1,4 +1,4 @@
-import { calendarSlotStarts, calendarSlotMatches } from './calendarSlots';
+import { calendarSlotStarts, calendarSlotMatches, isCalendarAvailability } from './calendarSlots';
 import { apiFirewall } from "./firewall";
 import {
   eventRegistrationRoutes,
@@ -796,7 +796,7 @@ export async function createApp(
       );
       res.json({
         connected: true,
-        events,
+        events: events.filter(event=>!isCalendarAvailability(event)),
         updatedAt: new Date().toISOString(),
       });
     }),

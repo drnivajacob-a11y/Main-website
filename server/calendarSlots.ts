@@ -1,4 +1,8 @@
 import type { CalendarEvent } from './providers';
+export function isCalendarAvailability(event:CalendarEvent) {
+  return ['session','consultation'].includes(event.extendedProperties?.private?.nivaAvailability||'')
+    || ['Niva availability · Session','Niva availability · Consultation'].includes(event.summary||'');
+}
 // Transparent availability events are distinct from actual busy appointments.
 export function calendarSlotMatches(event:CalendarEvent,start:number,end:number,consultation:boolean) {
   const kind=consultation?'consultation':'session';
