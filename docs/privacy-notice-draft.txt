@@ -1,0 +1,89 @@
+DRAFT FOR DR. NIVA'S REVIEW — NOT PUBLISHED
+Prepared 25 November 2026
+
+Niva Appointments — Privacy Notice
+
+Niva Appointments is the online booking website for Dr. Niva Jacob's practice.
+For questions about personal information or a request to access, correct or
+delete information, contact drnivajacob@gmail.com. Please avoid sending detailed
+clinical information in an initial email.
+
+Information used for bookings
+
+When you request an appointment, the website collects your name, email address,
+international phone number, selected service and requested date and time. If you
+choose to provide a reason for the appointment, that text is also stored. Booking
+records include a reference, approval status, appointment fee, and, after calendar
+confirmation, the calendar event identifier and meeting link. Optional event or
+community registration forms also collect the contact details submitted there.
+
+This information supports appointment requests, review by the practice, slot
+reservation, status checks and scheduling. Appointment fees are handled directly
+by the doctor; this appointment booking flow does not collect card details or
+process online appointment payments.
+
+Google Calendar and Google Meet
+
+The doctor authorizes the website to read calendar events and availability, and
+to create or update events for scheduling. It reads marked availability windows
+and busy times to determine the slots offered on the website. The public slot API
+returns available times, not the doctor's calendar event titles, guest lists or
+other calendar details.
+
+A request holds its time in the website's booking database during admin review.
+After approval, the website creates a calendar appointment and a Google Meet
+link, then adds the patient's email address as a guest. Google Calendar sends the
+invitation with the meeting details. The event contains the appointment time, a
+generic title and the guest email; the website does not copy the submitted reason
+for the appointment or phone number into that event. Changes to the connected
+calendar can update availability and the appointment status shown on the website.
+
+Google account authorization is for the doctor's calendar connection. Patients
+do not need to grant the website access to their own calendars. The doctor may
+revoke the connection in Google Account settings; doing so stops calendar sync
+and new Meet-link creation. Previously created events and invitations are not
+automatically erased by revocation.
+
+Google Calendar data is used for the scheduling features described here. The
+website does not use it to train AI models or for advertising. Google Calendar
+and Meet operate under Google's own privacy terms. Meeting content is not
+collected or recorded by this booking application.
+
+Storage and service providers
+
+The website and API run on Vercel, and booking information is stored in a managed
+Neon Postgres database. These services process information to operate the site.
+Google receives the appointment and guest information needed for invitations
+and Meet links. Their infrastructure may process information in countries other
+than your own, under the respective providers' terms.
+
+Booking record contents are encrypted by the application before database storage.
+Technical identifiers, scheduling indices, queue metadata and audit timestamps
+are also stored. Calendar credentials are kept in server-side configuration and
+are not sent to the public website. Administrative access requires sign-in, and
+the application uses HTTPS and request validation. Hosting providers may process
+technical information such as IP addresses and request logs for operation and
+security. These measures reduce risk; they do not guarantee absolute security.
+
+The website uses an administrative session cookie and browser session storage
+for private appointment access. Treat private booking links and meeting links as
+confidential. Browser storage is not a substitute for the practice's database.
+
+Retention and requests
+
+The current application does not automatically expire or delete booking records.
+Records remain until removed through a practice-managed process. Google Calendar
+copies, email invitations and provider backups have separate lifecycles; deleting
+one copy does not necessarily delete the others. Contact the practice to discuss
+access, correction or deletion. Do not submit unnecessary clinical detail through
+the booking form.
+
+REVIEW ITEMS — REMOVE THIS DRAFT LABEL ONLY AFTER APPROVAL
+
+1. Confirm Dr. Niva Jacob is the responsible practice contact and that the email
+   above is the correct address for privacy requests.
+2. Confirm the descriptions of operational use and service providers reflect the
+   practice's actual use outside this application as well.
+3. Decide and document a retention/deletion process, including provider backups.
+4. Obtain any professional/legal review needed for the practice's obligations.
+   This draft describes the implemented website; it does not certify compliance.
