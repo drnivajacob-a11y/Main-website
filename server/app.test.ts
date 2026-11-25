@@ -979,3 +979,36 @@ test('expired lookup codes are not emailed by delayed jobs',async()=>{
   assert.equal(job!.status,'done');
  }finally{await f.close();}
 });
+
+test('weekly calendar enriches explicit booking events only for authenticated admins',async()=>{
+ const f=await fixture({calendar:true});
+ try{
+  const date=futureMonday();
+  assert.equal((await f.request('/admin/calendar?start='+date)).status,401);
+  const created=await f.book(),booking=(await f.store.get(created.value.appointment.id))!;
+  booking.calendarEventId='owned-event';booking.calendarStatus='synced';booking.status='confirmed';booking.reason='private clinical reason';
+  await f.store.put(booking);
+  const start={dateTime:`${date}T14:15:00+05:30`},end={dateTime:`${date}T14:35:00+05:30`};
+  f.providers.listEvents=async()=>[
+   {id:'owned-event',summary:'Online consultation',start,end,hangoutLink:'https://meet.google.com/example'},
+   {id:'unrelated-event',summary:'Online consultation',start,end,attendees:[{email:booking.patientEmail}],extendedProperties:{private:{nivaBookingId:booking.id}}},
+  ];
+  await f.login();
+  const result=await f.request('/admin/calendar?start='+date);
+  assert.equal(result.status,200);
+  const [owned,unrelated]=result.value.events;
+  assert.equal(owned.booking.patientName,booking.patientName);
+  assert.equal(owned.booking.patientEmail,booking.patientEmail);
+  assert.equal(owned.booking.patientPhone,booking.patientPhone);
+  assert.equal(owned.booking.referenceNo,booking.referenceNo);
+  assert.equal(owned.booking.consultingFor,booking.consultingFor);
+  assert.equal(owned.start.dateTime,start.dateTime);
+  assert.equal(owned.hangoutLink,'https://meet.google.com/example');
+  assert.equal(unrelated.booking,undefined);
+  const serialized=JSON.stringify(result.value);
+  assert.ok(!serialized.includes(booking.accessHash));
+  assert.ok(!serialized.includes('private clinical reason'));
+  assert.equal(owned.booking.accessHash,undefined);
+  assert.equal(unrelated.attendees,undefined);
+ }finally{await f.close();}
+});

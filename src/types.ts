@@ -134,6 +134,17 @@ export interface Appointment {
   createdAt: string;
 }
 
+export type CalendarPreviewBooking = Pick<Appointment, 'referenceNo'|'patientName'|'patientPhone'|'patientEmail'|'consultingFor'|'durationMin'|'fee'|'status'|'calendarStatus'>;
+export interface CalendarPreviewEvent {
+  id: string;
+  summary?: string;
+  start: {dateTime?:string;date?:string};
+  end: {dateTime?:string;date?:string};
+  htmlLink?: string;
+  hangoutLink?: string;
+  booking?: CalendarPreviewBooking;
+}
+
 export interface DayAvailability {
   day: 'Monday' | 'Tuesday' | 'Wednesday' | 'Thursday' | 'Friday' | 'Saturday' | 'Sunday';
   enabled: boolean;

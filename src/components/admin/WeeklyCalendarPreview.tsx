@@ -1,6 +1,7 @@
 import {api} from '../../utils/api';
 import { useEffect, useState } from 'react';
-import { CalendarDays, ChevronLeft, ChevronRight, ArrowUpRight } from 'lucide-react';
+import { CalendarDays, ChevronLeft, ChevronRight, ArrowUpRight, Mail, Phone, Video } from 'lucide-react';
+import type {CalendarPreviewEvent, CalendarPreviewBooking} from '../../types';
 
 const istDate = () => new Intl.DateTimeFormat('en-CA', {timeZone: 'Asia/Kolkata', year: 'numeric', month: '2-digit', day: '2-digit'}).format(new Date());
 const addDays = (date: string, days: number) => {
@@ -11,15 +12,33 @@ const addDays = (date: string, days: number) => {
 const mondayOf = (date: string) => addDays(date, -((new Date(`${date}T12:00:00Z`).getUTCDay() + 6) % 7));
 const label = (date: string, options: Intl.DateTimeFormatOptions) => new Date(`${date}T12:00:00Z`).toLocaleDateString('en-IN', {...options, timeZone: 'UTC'});
 
+
+const formatTime=(value:string)=>new Date(value).toLocaleTimeString('en-IN',{hour:'numeric',minute:'2-digit',hour12:true,timeZone:'Asia/Kolkata'}).toUpperCase();
+const bookingStatus=(booking:CalendarPreviewBooking)=>booking.calendarStatus==='conflict'?'Needs review':({pending:'Awaiting review',confirmed:booking.calendarStatus==='synced'?'Confirmed':'Approved',upcoming:'Scheduled',rejected:'Declined',cancelled:'Cancelled',completed:'Completed',blocked:'Unavailable'}[booking.status]);
+
+function CalendarAppointmentRow({event}:{event:CalendarPreviewEvent}) {
+  const booking=event.booking;
+  const duration=event.start.dateTime&&event.end.dateTime
+    ? Math.round((Date.parse(event.end.dateTime)-Date.parse(event.start.dateTime))/60000) : undefined;
+  const meetingUrl=event.hangoutLink?.startsWith('https://meet.google.com/')?event.hangoutLink:undefined;
+  return <article className="calendar-appointment-row">
+    <div className="calendar-appointment-time"><time dateTime={event.start.dateTime||event.start.date}>{event.start.dateTime?formatTime(event.start.dateTime):'All day'}</time>{event.end.dateTime&&<span className="calendar-appointment-end">to {formatTime(event.end.dateTime)}</span>}<small>{duration&&duration>0?`${duration} min · IST`:event.start.dateTime?'IST':''}</small></div>
+    <div className="calendar-appointment-info">
+      <div className="calendar-appointment-heading"><h4>{booking?.patientName||event.summary||'Private event'}</h4><span className={`calendar-appointment-badge ${booking?.calendarStatus==='synced'?'is-confirmed':''}`}>{booking?bookingStatus(booking):'Calendar event'}</span></div>
+      {booking&&<><p className="calendar-appointment-service">{booking.consultingFor||'Consultation'} <span>· Online</span></p><div className="calendar-appointment-contact"><a href={`mailto:${encodeURIComponent(booking.patientEmail)}`}><Mail size={13} aria-hidden="true"/>{booking.patientEmail}</a><a href={`tel:${booking.patientPhone}`}><Phone size={13} aria-hidden="true"/>{booking.patientPhone}</a></div><div className="calendar-appointment-meta"><span>Reference <strong>{booking.referenceNo}</strong></span><span>Session fee <strong>{new Intl.NumberFormat('en-IN',{style:'currency',currency:'INR',maximumFractionDigits:0}).format(booking.fee)}</strong></span></div></>}
+    </div>
+    {(meetingUrl||event.htmlLink?.startsWith('https://'))&&<div className="calendar-appointment-actions">{meetingUrl&&<a className="calendar-appointment-join" href={meetingUrl} target="_blank" rel="noopener noreferrer"><Video size={14} aria-hidden="true"/> Join Meet</a>}{event.htmlLink?.startsWith('https://')&&<a className="calendar-appointment-open" href={event.htmlLink} target="_blank" rel="noopener noreferrer">View calendar <ArrowUpRight size={13} aria-hidden="true"/></a>}</div>}
+  </article>;
+}
+
 export function WeeklyCalendarPreview() {
   const [today, setToday] = useState(istDate);
   // null follows the current week; a selected week remains fixed during navigation.
   const [selectedWeek, setSelectedWeek] = useState<string | null>(null);
   const week = selectedWeek || mondayOf(today);
-  type CalendarEvent={id:string;summary?:string;start:{dateTime?:string;date?:string};end:{dateTime?:string;date?:string};htmlLink?:string};
-  const [calendar,setCalendar]=useState<{connected:boolean;events:CalendarEvent[];updatedAt?:string}|null>(null);
+  const [calendar,setCalendar]=useState<{connected:boolean;events:CalendarPreviewEvent[];updatedAt?:string}|null>(null);
   const [error,setError]=useState('');
-  useEffect(()=>{let active=true;setCalendar(null);setError('');const refresh=()=>api<{connected:boolean;events:CalendarEvent[];updatedAt?:string}>(`/admin/calendar?start=${week}`).then(data=>{if(active){setCalendar(data);setError('');}}).catch(err=>{if(active){setCalendar(null);setError(err.message);}});void refresh();const timer=window.setInterval(refresh,60_000);const visible=()=>{if(!document.hidden)void refresh();};document.addEventListener('visibilitychange',visible);return()=>{active=false;window.clearInterval(timer);document.removeEventListener('visibilitychange',visible);};},[week]);
+  useEffect(()=>{let active=true;setCalendar(null);setError('');const refresh=()=>api<{connected:boolean;events:CalendarPreviewEvent[];updatedAt?:string}>(`/admin/calendar?start=${week}`).then(data=>{if(active){setCalendar(data);setError('');}}).catch(err=>{if(active){setCalendar(null);setError(err.message);}});void refresh();const timer=window.setInterval(refresh,60_000);const visible=()=>{if(!document.hidden)void refresh();};document.addEventListener('visibilitychange',visible);return()=>{active=false;window.clearInterval(timer);document.removeEventListener('visibilitychange',visible);};},[week]);
   const eventDay=(dateTime:string)=>new Intl.DateTimeFormat('en-CA',{timeZone:'Asia/Kolkata',year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date(dateTime));
   const eventsForDay=(day:string)=>(calendar?.events||[]).filter(event=>event.start.date ? event.start.date<=day&&(event.end.date||event.start.date)>day : event.start.dateTime&&eventDay(event.start.dateTime)===day);
   const days = Array.from({length: 7}, (_, index) => addDays(week, index));
@@ -40,7 +59,7 @@ export function WeeklyCalendarPreview() {
     <div className="weekly-days" aria-label="Weekly calendar preview">
       {days.map(day => <div key={day} className={`weekly-day ${day === today ? 'is-today' : ''}`} aria-current={day === today ? 'date' : undefined}><span>{label(day, {weekday: 'short'})}</span><strong>{label(day, {day: 'numeric'})}</strong>{day === today && <small>Today</small>}<div className="weekly-day-placeholder">{calendar?.connected ? <small>{eventsForDay(day).length} {eventsForDay(day).length===1?'event':'events'}</small> : <><span/><span/></>}</div></div>)}
     </div>
-    {error ? <p className="error" role="alert">{error}</p> : calendar?.connected ? <div className="calendar-event-list">{calendar.events.length===0 ? <p className="muted">No events in Google Calendar for this week.</p> : days.filter(day=>eventsForDay(day).length).map(day=><div key={day}><h3>{label(day,{weekday:'long',day:'numeric',month:'short'})}</h3>{eventsForDay(day).map(event=><article key={event.id}><time>{event.start.dateTime?new Date(event.start.dateTime).toLocaleTimeString('en-IN',{hour:'2-digit',minute:'2-digit',timeZone:'Asia/Kolkata'}):'All day'}</time><strong>{event.summary||'Private event'}</strong>{event.htmlLink?.startsWith('https://')&&<a href={event.htmlLink} target="_blank" rel="noopener noreferrer">View <ArrowUpRight size={12}/></a>}</article>)}</div>)}</div> : <div className="calendar-awaiting-connection"><span className="calendar-awaiting-icon"><CalendarDays size={25} strokeWidth={1.3} aria-hidden="true"/></span><h3>Your calendar will live here.</h3><p>Once Google Calendar is connected, this view will show the selected week’s booked appointments and update as your calendar changes.</p><span className="calendar-setup-later">{calendar?'Calendar credentials pending':'Loading calendar status…'}</span></div>}
+    {error ? <p className="error" role="alert">{error}</p> : calendar?.connected ? <div className="calendar-event-list">{calendar.events.length===0 ? <p className="muted">No events in Google Calendar for this week.</p> : days.filter(day=>eventsForDay(day).length).map(day=><div key={day}><h3>{label(day,{weekday:'long',day:'numeric',month:'short'})}</h3>{eventsForDay(day).map(event=><CalendarAppointmentRow key={event.id} event={event}/>)}</div>)}</div> : <div className="calendar-awaiting-connection"><span className="calendar-awaiting-icon"><CalendarDays size={25} strokeWidth={1.3} aria-hidden="true"/></span><h3>Your calendar will live here.</h3><p>Once Google Calendar is connected, this view will show the selected week’s booked appointments and update as your calendar changes.</p><span className="calendar-setup-later">{calendar?'Calendar credentials pending':'Loading calendar status…'}</span></div>}
     <div className="weekly-calendar-footer"><span>{calendar?.connected ? `Auto-refreshes every minute · Last updated ${new Date(calendar.updatedAt!).toLocaleTimeString('en-IN',{hour:'2-digit',minute:'2-digit',timeZone:'Asia/Kolkata'})} IST` : 'No calendar events have been loaded.'}</span><a href="https://calendar.google.com/" target="_blank" rel="noopener noreferrer">Open Google Calendar <ArrowUpRight size={14} aria-hidden="true"/></a></div>
   </section>;
 }

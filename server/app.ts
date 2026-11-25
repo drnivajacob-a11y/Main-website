@@ -13,7 +13,7 @@ import express, {
 } from "express";
 import { randomUUID, randomInt, timingSafeEqual } from "node:crypto";
 import { SERVICES } from "../src/data/initialData";
-import type { DayAvailability, PracticeEvent } from "../src/types";
+import type { DayAvailability, PracticeEvent, CalendarPreviewEvent } from "../src/types";
 import { parsePhoneNumberFromString } from "libphonenumber-js";
 import {
   Store,
@@ -794,9 +794,22 @@ export async function createApp(
         new Date(asDate(start, "00:00")).toISOString(),
         new Date(end).toISOString(),
       );
+      const bookingsByEvent = new Map<string, Booking>();
+      for (const booking of await store.list()) {
+        if (booking.calendarEventId) bookingsByEvent.set(booking.calendarEventId, booking);
+        bookingsByEvent.set('b'+booking.id.replaceAll('-',''), booking);
+      }
+      const preview: CalendarPreviewEvent[] = events.filter(event=>!isCalendarAvailability(event)).map(event=>{
+        // Match explicit event identities, never a patient's email or a coincident time.
+        const booking=bookingsByEvent.get(event.id);
+        return {
+          id:event.id,summary:event.summary,start:event.start,end:event.end,htmlLink:event.htmlLink,hangoutLink:event.hangoutLink,
+          ...(booking?{booking:{referenceNo:booking.referenceNo,patientName:booking.patientName,patientEmail:booking.patientEmail,patientPhone:booking.patientPhone,consultingFor:booking.consultingFor,durationMin:booking.durationMin,fee:booking.fee,status:booking.status,calendarStatus:booking.calendarStatus}}:{}),
+        };
+      });
       res.json({
         connected: true,
-        events: events.filter(event=>!isCalendarAvailability(event)),
+        events: preview,
         updatedAt: new Date().toISOString(),
       });
     }),
