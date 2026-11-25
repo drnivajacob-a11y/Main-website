@@ -965,3 +965,17 @@ test("patient status reflects Google reschedules, meeting-link changes and cance
   assert.equal(cancelled.value.appointment.status,"cancelled");assert.equal(cancelled.value.appointment.meetingUrl,undefined);
  }finally{await f.close();}
 });
+
+test('expired lookup codes are not emailed by delayed jobs',async()=>{
+ const f=await fixture();
+ try{
+  await f.book();
+  const challenge=await f.request('/lookup/start','POST',{name:payload().patientName,email:payload().patientEmail,phone:payload().patientPhone});
+  assert.equal(challenge.status,202);
+  await f.store.db.prepare('UPDATE lookup_codes SET expires=0 WHERE id=?').run(challenge.value.challengeId);
+  await f.runJobs();
+  assert.equal(f.sent.length,0);
+  const job=await f.store.db.prepare("SELECT status FROM jobs WHERE kind='lookup_email'").get();
+  assert.equal(job!.status,'done');
+ }finally{await f.close();}
+});

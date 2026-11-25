@@ -599,7 +599,7 @@ export async function createApp(
       requireValue(
         providers.mailConfigured,
         503,
-        "Email verification is not configured yet. Use your booking access link on this device.",
+        "Email verification is temporarily unavailable. Open your private booking link or contact the practice for help.",
       );
       const { name, email, phone } = req.body;
       requireValue(
@@ -639,7 +639,7 @@ export async function createApp(
         await store.job(
           "lookup_email",
           "",
-          { to: email.trim().toLowerCase(), code },
+          { to: email.trim().toLowerCase(), code, challengeId: id },
           "lookup:" + id,
         );
       res
@@ -1184,6 +1184,12 @@ export async function createApp(
             subject = "",
             text = "";
           if (job.kind === "lookup_email") {
+            const challenge = payload.challengeId ? await store.db.prepare("SELECT expires FROM lookup_codes WHERE id=?").get(payload.challengeId) : null;
+            // Do not deliver old verification codes after setup/retry or redemption.
+            if (!challenge || Number(challenge.expires) <= Date.now()) {
+              await store.finishJob(job, "done");
+              continue;
+            }
             subject = "Your appointment verification code";
             text = `Your code is ${payload.code}. It expires in 10 minutes. If you did not request it, ignore this email.`;
           } else if (job.kind === "approval_email") {

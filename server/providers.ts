@@ -1,10 +1,10 @@
-import { createHmac, timingSafeEqual } from 'node:crypto';
+import { createHash, createHmac, timingSafeEqual } from 'node:crypto';
 import type { Booking } from './store';
 export type Config = {
   encryptionKey?:string; gatewaySecret?:string; enablePayments?:boolean; enableCalendar?:boolean; enableEmail?:boolean; calendarSlots?:boolean;
   appUrl: string; adminPassword: string; production: boolean; databasePath: string;
   razorpayKey?: string; razorpaySecret?: string; webhookSecret?: string;
-  resendKey?: string; mailFrom?: string;
+  resendKey?: string; mailFrom?: string; emailProvider?: 'gmail'|'resend'; gmailSender?: string;
   calendarId?: string; googleClientId?: string; googleClientSecret?: string; googleRefreshToken?: string;
 };
 export class AppError extends Error { constructor(public status:number,message:string){super(message);} }
@@ -22,15 +22,24 @@ export function createProviders(config:Config, http:typeof fetch=fetch) {
     if(!response.ok) throw new AppError(502,`Provider request failed (${response.status}).`);
     return response.json() as Promise<any>;
   }
-  const calendarConfigured=config.enableCalendar!==false&&!!(config.calendarId&&config.googleClientId&&config.googleClientSecret&&config.googleRefreshToken);
+  const googleConfigured=!!(config.googleClientId&&config.googleClientSecret&&config.googleRefreshToken);
+  const calendarConfigured=config.enableCalendar!==false&&!!config.calendarId&&googleConfigured;
+  const validMailbox=(value:string)=>/^[^\s<>@,;]+@[^\s<>@,;]+\.[^\s<>@,;]+$/.test(value);
+  const mailConfigured=config.enableEmail!==false&&(config.emailProvider==='gmail'
+    ? googleConfigured&&!!config.gmailSender&&validMailbox(config.gmailSender)
+    : !!(config.resendKey&&config.mailFrom));
   let googleToken={value:'',expires:0};
-  async function google(path:string,init:RequestInit={},missingOkay=false) {
-    requireValue(calendarConfigured,503,'Google Calendar is not connected yet.');
+  async function googleAccessToken() {
+    requireValue(googleConfigured,503,'Google authorization is not configured yet.');
     if(googleToken.expires<Date.now()) {
       const data=await json('https://oauth2.googleapis.com/token',{method:'POST',headers:{'Content-Type':'application/x-www-form-urlencoded'},body:new URLSearchParams({client_id:config.googleClientId!,client_secret:config.googleClientSecret!,refresh_token:config.googleRefreshToken!,grant_type:'refresh_token'})});
       googleToken={value:data.access_token,expires:Date.now()+(Number(data.expires_in)-60)*1000};
     }
-    return json(`https://www.googleapis.com/calendar/v3/${path}`,{...init,headers:{'Content-Type':'application/json',Authorization:`Bearer ${googleToken.value}`,...init.headers}},missingOkay);
+    return googleToken.value;
+  }
+  async function google(path:string,init:RequestInit={},missingOkay=false) {
+    requireValue(calendarConfigured,503,'Google Calendar is not connected yet.');
+    return json(`https://www.googleapis.com/calendar/v3/${path}`,{...init,headers:{'Content-Type':'application/json',Authorization:`Bearer ${await googleAccessToken()}`,...init.headers}},missingOkay);
   }
   const calendarPath=`calendars/${encodeURIComponent(config.calendarId||'')}/events`;
   async function listEvents(start:string,end:string):Promise<CalendarEvent[]> {
@@ -64,7 +73,7 @@ export function createProviders(config:Config, http:typeof fetch=fetch) {
     return json(`https://api.razorpay.com/v1/${path}`,{...init,headers:{'Content-Type':'application/json',Authorization:'Basic '+Buffer.from(`${config.razorpayKey}:${config.razorpaySecret}`).toString('base64')}});
   }
   return {
-    calendarConfigured,paymentConfigured,mailConfigured:config.enableEmail!==false&&!!(config.resendKey&&config.mailFrom),listEvents,busy,syncBooking,
+    calendarConfigured,paymentConfigured,mailConfigured,listEvents,busy,syncBooking,
     getBookingEvent:(booking:Booking)=>google(`${calendarPath}/${encodeURIComponent(booking.calendarEventId||('b'+booking.id.replaceAll('-','')))}`,{},true) as Promise<CalendarEvent|null>,
     async syncBlock(block:{id:string;start:string;end:string},remove:boolean) {
       const id='a'+block.id.replaceAll('-','');
@@ -76,7 +85,17 @@ export function createProviders(config:Config, http:typeof fetch=fetch) {
     createOrder:(booking:Pick<Booking,'fee'|'referenceNo'>)=>razorpay('orders',{method:'POST',body:JSON.stringify({amount:booking.fee*100,currency:'INR',receipt:booking.referenceNo})}),
     getPayment:(id:string)=>razorpay(`payments/${encodeURIComponent(id)}`),
     async sendMail(to:string,subject:string,text:string,idempotencyKey:string) {
-      requireValue(config.enableEmail!==false&&config.resendKey&&config.mailFrom,503,'Email delivery is not configured yet.');
+      requireValue(mailConfigured,503,'Email delivery is not configured yet.');
+      if(config.emailProvider==='gmail') {
+        requireValue(validMailbox(to)&&!/[\r\n]/.test(subject),400,'Invalid email message.');
+        // Gmail needs RFC 2822 MIME encoded as base64url. A stable Message-ID helps
+        // identify retries; Gmail does not promise idempotent delivery on timeout.
+        const messageId=createHash('sha256').update(idempotencyKey).digest('hex');
+        const body=Buffer.from(text,'utf8').toString('base64').match(/.{1,76}/g)?.join('\r\n')||'';
+        const message=[`From: Niva Appointments <${config.gmailSender}>`,`To: ${to}`,`Subject: =?UTF-8?B?${Buffer.from(subject,'utf8').toString('base64')}?=`,`Date: ${new Date().toUTCString()}`,`Message-ID: <${messageId}@niva-appointments.local>`,'MIME-Version: 1.0','Content-Type: text/plain; charset=UTF-8','Content-Transfer-Encoding: base64','',body].join('\r\n');
+        await json('https://gmail.googleapis.com/gmail/v1/users/me/messages/send',{method:'POST',headers:{Authorization:`Bearer ${await googleAccessToken()}`,'Content-Type':'application/json'},body:JSON.stringify({raw:Buffer.from(message,'utf8').toString('base64url')})});
+        return;
+      }
       await json('https://api.resend.com/emails',{method:'POST',headers:{Authorization:`Bearer ${config.resendKey}`,'Content-Type':'application/json','Idempotency-Key':idempotencyKey},body:JSON.stringify({from:config.mailFrom,to:[to],subject,text})});
     },
   };

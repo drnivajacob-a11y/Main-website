@@ -22,6 +22,8 @@ const config: Config = {
   webhookSecret: process.env.RAZORPAY_WEBHOOK_SECRET,
   resendKey: process.env.RESEND_API_KEY,
   mailFrom: process.env.MAIL_FROM,
+  emailProvider: process.env.EMAIL_PROVIDER === 'gmail' ? 'gmail' : 'resend',
+  gmailSender: process.env.GOOGLE_GMAIL_SENDER,
   calendarId: process.env.GOOGLE_CALENDAR_ID,
   googleClientId: process.env.GOOGLE_CLIENT_ID,
   googleClientSecret: process.env.GOOGLE_CLIENT_SECRET,

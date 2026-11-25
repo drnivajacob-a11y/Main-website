@@ -793,3 +793,66 @@
     font-size: clamp(1.5rem, 6.4vw, 2.25rem);
   }
 }
+
+/* Private appointment lookup: clear contact, verification and selection steps. */
+.booking-page .booking-lookup-layout { display: block; max-width: 700px; padding: 48px 24px 64px; }
+.booking-page .booking-lookup-layout > aside { display: none; }
+.booking-page .booking-lookup-layout > .practice-card { padding: clamp(24px,5vw,42px); border-radius: 24px; box-shadow: 0 12px 50px #332b2704; }
+.status-lookup { font-family: var(--font-sans); }
+.status-lookup .status-lookup-eyebrow { color: #9b7c42; font-size: 10px; font-weight: 600; letter-spacing: 1.8px; margin: 0 0 15px; }
+.booking-page .status-lookup h1 { font-family: var(--font-serif); font-size: clamp(32px,4vw,40px); font-weight: 500; line-height: 1.1; letter-spacing: -.6px; margin: 0 0 13px; }
+.status-lookup .status-lookup-intro { color: #837461; font-size: 14px; line-height: 1.8; margin: 0; overflow-wrap: anywhere; }
+.status-lookup-intro strong { font-weight: 500; color: #655747; }
+.status-lookup .appointment-status-lookup { margin-top: 28px; }
+.status-lookup-fields { display: grid; gap: 19px; }
+.booking-page .status-lookup label { font-size: 12px; font-weight: 500; color: #655747; }
+.booking-page .status-lookup input:not([type=hidden]) { min-width: 0; width: 100%; box-sizing: border-box; min-height: 50px; padding: 12px 14px; border: 1px solid #ded3c1; border-radius: 10px; background: #fffefa; font-family: var(--font-sans); font-size: 16px; font-weight: 400; color: #332b27; line-height: 1.5; }
+.booking-page .status-lookup input::placeholder { color: #b0a28e; }
+.booking-page .status-lookup input:focus-visible { outline: 2px solid #b89552; outline-offset: 2px; }
+.booking-page .status-lookup input:-webkit-autofill { -webkit-box-shadow: 0 0 0 1000px #f7f4eb inset; -webkit-text-fill-color: #332b27; caret-color: #332b27; }
+.status-lookup .phone-input-row { grid-template-columns: 110px minmax(0,1fr); gap: 9px; }
+.booking-page .status-lookup .country-trigger { min-height: 50px; padding: 12px 10px; font-size: 14px; border-radius: 10px; }
+.status-lookup .international-phone label { flex-wrap: wrap; gap: 3px 8px; }
+.status-lookup .field-hint { font-size: 10px; font-weight: 400; }
+.status-lookup .phone-helper { font-size: 11px; line-height: 1.7; color: #9a886b; margin-top: 7px; }
+.booking-page .status-lookup .status-lookup-submit { display: flex; justify-content: center; align-items: center; width: 100%; min-height: 52px; padding: 14px 18px; margin-top: 24px; border-radius: 11px; background: #332b27; color: #faf7f0; font-family: var(--font-sans); font-size: 14px; font-weight: 500; }
+.booking-page .status-lookup .status-lookup-submit:hover { background: #4a3e35; }
+.booking-page .status-lookup .status-lookup-submit:disabled { opacity: .5; cursor: not-allowed; }
+.status-privacy-note { display: flex; align-items: flex-start; justify-content: center; gap: 6px; margin: 12px 0 0; color: #998970; font-size: 10px; line-height: 1.7; text-align: center; }
+.status-privacy-note svg { flex-shrink: 0; margin-top: 2px; }
+.status-lookup .error { margin: 18px 0 0; padding: 12px 14px; border-radius: 10px; background: #f9eee8; border: 1px solid #efdcd0; font-size: 12px; line-height: 1.8; overflow-wrap: anywhere; }
+.status-code-panel { border: 1px solid #e7ddcd; border-radius: 14px; padding: 22px; background: #f7f4eb; }
+.booking-page .status-lookup input.status-code-input { display: block; margin-top: 11px; width: 100%; min-height: 60px; font-family: var(--font-mono); font-size: 25px; letter-spacing: .35em; text-align: center; padding-left: calc(14px + .35em); }
+.status-code-panel p { font-size: 11px; line-height: 1.8; color: #8c7b61; margin: 12px 0 0; }
+.status-code-actions { display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 5px 12px; margin-top: 12px; }
+.booking-page .status-lookup button.status-text-button { background: none; border: 0; border-radius: 5px; padding: 10px 0; min-height: 42px; color: #887456; font-family: var(--font-sans); font-size: 11px; text-decoration: underline; text-underline-offset: 4px; }
+.booking-page .status-lookup button.status-text-button:disabled { opacity: .65; cursor: default; text-decoration: none; }
+.status-lookup-feedback { font-size: 11px; line-height: 1.8; color: #687750; margin: 10px 0 0; }
+.status-lookup-feedback:empty { display: none; }
+.status-lookup-footer { display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 8px 16px; border-top: 1px solid #e9e1d3; padding-top: 14px; margin-top: 26px; }
+.booking-page .status-lookup .appointment-status-return, .status-lookup-footer > a { display: inline-flex; align-items: center; justify-content: flex-start; gap: 7px; background: none; border: 0; padding: 10px 0; margin: 0; min-height: 42px; color: #827158; font-family: var(--font-sans); font-size: 11px; text-decoration: none; }
+.status-lookup-footer > a { min-height: 22px; }
+.status-lookup-footer > a:hover, .booking-page .status-lookup .appointment-status-return:hover { color: #332b27; }
+.status-lookup button:focus-visible, .status-lookup a:focus-visible { outline: 2px solid #b89552; outline-offset: 4px; }
+.status-saved { margin: 26px 0 0; }
+.status-saved .status-section-label { color: #9b815a; font-size: 10px; text-transform: uppercase; letter-spacing: 1.2px; margin: 0 0 10px; }
+.booking-page .status-lookup .status-saved-item { display: flex; width: 100%; align-items: center; justify-content: space-between; gap: 15px; margin: 9px 0 0; padding: 15px 17px; text-align: left; border: 1px solid #e7ddcd; border-radius: 12px; background: #f7f4eb; color: #514638; }
+.status-saved-item > span { min-width: 0; }
+.status-saved-item strong { display: block; font-size: 13px; font-weight: 500; overflow-wrap: anywhere; }
+.status-saved-item > span > span { display: block; font-size: 11px; margin-top: 5px; color: #867256; }
+.status-saved-item small { display: block; font-size: 10px; color: #9b896e; margin-top: 4px; overflow-wrap: anywhere; }
+.status-saved-caption { font-size: 11px; color: #99886d; margin: 18px 0 -4px; }
+.status-service-note { display: flex; align-items: flex-start; gap: 10px; border-radius: 12px; padding: 14px; margin-top: 20px; background: #f4efe3; color: #877353; }
+.status-service-note svg { flex-shrink: 0; margin-top: 2px; }
+.status-service-note p { margin: 0; font-size: 12px; line-height: 1.8; }
+.status-service-note a { text-decoration: underline; text-underline-offset: 3px; }
+@media(max-width:650px) {
+  .booking-page .booking-lookup-layout { padding: 22px 14px 40px; }
+  .booking-page .booking-lookup-layout > .practice-card { padding: 26px 20px; border-radius: 20px; }
+  .status-lookup .appointment-status-lookup { margin-top: 24px; }
+  .status-lookup .phone-input-row { grid-template-columns: 98px minmax(0,1fr); }
+  .status-lookup .international-phone label { display: block; }
+  .status-lookup .field-hint { display: block; margin-top: 3px; }
+  .status-code-panel { padding: 18px; }
+  .booking-page .status-lookup .appointment-status-return, .status-lookup-footer > a, .booking-page .status-lookup button.status-text-button { font-size: 12px; }
+}

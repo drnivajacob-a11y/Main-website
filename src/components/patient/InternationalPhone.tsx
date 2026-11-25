@@ -4,8 +4,8 @@ import {ChevronDown, Search, Check} from 'lucide-react';
 const names = new Intl.DisplayNames(['en'], {type:'region'});
 const countries = getCountries().map(code => ({code, name:names.of(code)||code, dial:'+'+getCountryCallingCode(code)})).sort((a,b)=>a.name.localeCompare(b.name));
 const flag = (code:string) => String.fromCodePoint(...[...code].map(c=>127397+c.charCodeAt(0)));
-export function InternationalPhone() {
- const [country,setCountry]=useState<CountryCode>('IN');const [number,setNumber]=useState('');const [open,setOpen]=useState(false);const [query,setQuery]=useState('');const [active,setActive]=useState(0);
+export function InternationalPhone({initialCountry='IN',initialNumber=''}:{initialCountry?:CountryCode;initialNumber?:string}={}) {
+ const [country,setCountry]=useState<CountryCode>(initialCountry);const [number,setNumber]=useState(initialNumber);const [open,setOpen]=useState(false);const [query,setQuery]=useState('');const [active,setActive]=useState(0);
  const root=useRef<HTMLDivElement>(null);const trigger=useRef<HTMLButtonElement>(null);const search=useRef<HTMLInputElement>(null);
  const selected=countries.find(c=>c.code===country)!;
  const filtered=countries.filter(c=>`${c.name} ${c.code} ${c.dial}`.toLowerCase().includes(query.toLowerCase()));

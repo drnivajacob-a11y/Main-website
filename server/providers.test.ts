@@ -65,3 +65,31 @@ test('Google sends the calendar invitation only after the Meet link is ready, on
  await api.syncBooking(booking);await api.syncBooking(booking);
  assert.equal(created,1);assert.equal(invited,1);
 });
+
+test('Gmail sends UTF-8 MIME using send-only API and shared server token',async()=>{
+ const requests:{url:string;init:RequestInit}[]=[];
+ const http:typeof fetch=async(input,init:RequestInit={})=>{const url=String(input);requests.push({url,init});return url.includes('oauth2.googleapis.com')?response({access_token:'private-access',expires_in:3600}):response({id:'sent'});};
+ const providers=createProviders({...config,emailProvider:'gmail',gmailSender:'doctor@example.com',enableEmail:true,enableCalendar:false},http);
+ assert.equal(providers.mailConfigured,true);
+ await providers.sendMail('patient@example.com','Your verification code','Your code is 123456.\nNiva — online practice.','lookup-1');
+ await providers.sendMail('patient@example.com','Your verification code','Your code is 123456.\nNiva — online practice.','lookup-1');
+ assert.equal(requests.filter(r=>r.url.includes('oauth2.googleapis.com')).length,1);
+ const sends=requests.filter(r=>r.url.includes('gmail.googleapis.com'));
+ assert.equal(sends.length,2);assert.ok(sends.every(r=>r.url==='https://gmail.googleapis.com/gmail/v1/users/me/messages/send'&&r.init.method==='POST'));
+ const mime=Buffer.from(JSON.parse(String(sends[0].init.body)).raw,'base64url').toString('utf8');
+ assert.match(mime,/From: Niva Appointments <doctor@example.com>/);assert.match(mime,/To: patient@example.com/);
+ assert.equal(Buffer.from(mime.split('\r\n\r\n')[1].replaceAll('\r\n',''),'base64').toString('utf8'),'Your code is 123456.\nNiva — online practice.');
+ assert.equal(mime.match(/Message-ID: (.+)/)![1],Buffer.from(JSON.parse(String(sends[1].init.body)).raw,'base64url').toString('utf8').match(/Message-ID: (.+)/)![1]);
+ assert.equal(requests.some(r=>r.url.includes('/messages?')||r.url.includes('/profile')),false);
+});
+
+test('Gmail configuration stays off until enabled and rejects header injection',async()=>{
+ let calls=0;const http:typeof fetch=async()=>{calls++;return response({});};
+ const gmail={...config,emailProvider:'gmail' as const,gmailSender:'doctor@example.com',enableEmail:true};
+ assert.equal(createProviders({...gmail,enableEmail:false},http).mailConfigured,false);
+ assert.equal(createProviders({...gmail,gmailSender:'doctor@example.com\r\nBcc: other@example.com'},http).mailConfigured,false);
+ const provider=createProviders(gmail,http);
+ await assert.rejects(provider.sendMail('patient@example.com\r\nBcc: other@example.com','Subject','body','key'),/Invalid email/);
+ await assert.rejects(provider.sendMail('patient@example.com','Subject\r\nBcc: other@example.com','body','key'),/Invalid email/);
+ assert.equal(calls,0);
+});
