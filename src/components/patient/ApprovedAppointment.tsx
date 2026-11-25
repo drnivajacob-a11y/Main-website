@@ -1,29 +1,61 @@
 import React, {useState} from 'react';
-import {CalendarDays, Clock3, Video, Check, ArrowRight} from 'lucide-react';
+import {CalendarDays, Clock3, Video, Check, ArrowUpRight, Copy, RefreshCw, CircleAlert, LoaderCircle} from 'lucide-react';
 import {useApp} from '../../context/AppContext';
 import {Appointment} from '../../types';
 
 export function ApprovedAppointment({appointment, onReturn, onBookAgain}: {appointment: Appointment; onReturn: () => void; onBookAgain: () => void}) {
   const {refreshPatientBooking}=useApp();
   const [refreshing,setRefreshing]=useState(false);
+  const [feedback,setFeedback]=useState('');
   const [error,setError]=useState('');
   const confirmed=appointment.calendarStatus==='synced';
   const conflict=appointment.calendarStatus==='conflict';
   const meetingUrl=confirmed && appointment.meetingUrl?.startsWith('https://meet.google.com/') ? appointment.meetingUrl : undefined;
-  const date=new Date(`${appointment.date}T12:00:00+05:30`).toLocaleDateString('en-IN',{day:'numeric',month:'long',year:'numeric',timeZone:'Asia/Kolkata'});
-  return <div className="approved-appointment" aria-live="polite">
-    <div className="approved-kicker"><span><Check size={15} aria-hidden="true"/></span> {confirmed?'APPOINTMENT CONFIRMED':'REQUEST APPROVED'}</div>
-    <h2>{confirmed?'A little time, just for you.':conflict?'Your time needs a review.':'Your request is approved.'}</h2>
-    <p className="approved-intro">{appointment.patientName}, {confirmed?'your appointment is confirmed in Google Calendar. Use the link below to join at your scheduled time.':conflict?'the requested time conflicts with Google Calendar. Please contact the practice to arrange another time.':'your meeting link is being arranged. It will appear here and be sent by email once your appointment is confirmed in Google Calendar.'}</p>
-    <div className="approved-summary">
-      <div className="approved-summary-top"><span>{appointment.consultingFor || 'Consultation'}</span><span className="approved-online"><Video size={13} aria-hidden="true"/> Online</span></div>
-      <div className="approved-summary-date"><span><CalendarDays size={16} aria-hidden="true"/>{date}</span><span><Clock3 size={16} aria-hidden="true"/>{appointment.time} IST</span></div>
-      <div className="approved-reference"><span>{appointment.durationMin} minute session</span><span>{appointment.referenceNo}</span></div>
-    </div>
-    {meetingUrl && <a className="primary approved-pay" href={meetingUrl} target="_blank" rel="noopener noreferrer"><span><Video size={17} aria-hidden="true"/> Join Google Meet</span><ArrowRight size={17} aria-hidden="true"/></a>}
-    {!meetingUrl && <p className="approved-payment-note">{conflict?'A meeting link will be shared after the practice resolves the scheduling conflict.':'Your meeting link is not ready yet. Check back here for updates.'}</p>}
-    <button type="button" className="booking-status-trigger" disabled={refreshing} onClick={async()=>{setRefreshing(true);setError('');try{await refreshPatientBooking(appointment.id);}catch(err){setError((err as Error).message);}finally{setRefreshing(false);}}}>{refreshing?'Checking…':'Refresh appointment status'}</button>
-    {error && <p className="error" role="alert">{error}</p>}
+  const start=new Date(`${appointment.date}T${appointment.time}:00+05:30`);
+  const date=start.toLocaleDateString('en-IN',{weekday:'short',day:'numeric',month:'short',year:'numeric',timeZone:'Asia/Kolkata'});
+  const formatTime=(value:Date)=>value.toLocaleTimeString('en-IN',{hour:'numeric',minute:'2-digit',hour12:true,timeZone:'Asia/Kolkata'}).toUpperCase();
+  const StatusIcon=confirmed?Check:conflict?CircleAlert:Clock3;
+
+  const refresh=async()=>{
+    setRefreshing(true);setError('');setFeedback('');
+    try{await refreshPatientBooking(appointment.id);setFeedback('Appointment status updated.');}
+    catch(err){setError((err as Error).message);}
+    finally{setRefreshing(false);}
+  };
+  const copyLink=async()=>{
+    if(!meetingUrl)return;
+    setError('');setFeedback('');
+    try{await navigator.clipboard.writeText(meetingUrl);setFeedback('Meeting link copied.');}
+    catch{setError('Could not copy the link. You can open Google Meet using the button above.');}
+  };
+
+  return <div className="approved-appointment" data-status={conflict?'review':confirmed?'confirmed':'preparing'}>
+    <div className="approved-kicker"><StatusIcon size={15} aria-hidden="true"/>{confirmed?'Appointment confirmed':conflict?'Scheduling review':'Request approved'}</div>
+    <h1>{confirmed?'A little time, just for you.':conflict?'Let’s find the right time.':'Your request is approved.'}</h1>
+    <p className="approved-intro">{appointment.patientName}, {confirmed?'your time with Dr. Niva is confirmed. Your session details are below.':conflict?'there is a scheduling conflict. Please contact the practice to arrange another time.':'we’re preparing your Google Meet link. It will appear here once your calendar appointment is ready.'}</p>
+
+    <section className="approved-summary" aria-labelledby="approved-service-title">
+      <div className="approved-summary-top"><div><p className="approved-detail-label">Your appointment</p><h3 id="approved-service-title">{appointment.consultingFor || 'Consultation'}</h3></div><span className="approved-online"><Video size={14} aria-hidden="true"/> Online</span></div>
+      <dl className="approved-details">
+        <div><dt><CalendarDays size={16} aria-hidden="true"/> Date</dt><dd>{date}</dd></div>
+        <div><dt><Clock3 size={16} aria-hidden="true"/> Time <span>IST</span></dt><dd>{formatTime(start)} <span className="approved-time-dash">–</span> {formatTime(new Date(start.getTime()+appointment.durationMin*60000))}</dd></div>
+      </dl>
+      <div className="approved-reference"><span>{appointment.durationMin}-minute session</span><span>Reference <strong>{appointment.referenceNo}</strong></span></div>
+    </section>
+
+    <section className="approved-meeting" aria-label="Join your online session">
+      {meetingUrl ? <>
+        <a className="approved-join" href={meetingUrl} target="_blank" rel="noopener noreferrer"><span><Video size={19} aria-hidden="true"/> Join Google Meet</span><ArrowUpRight size={19} aria-hidden="true"/></a>
+        <p className="approved-meeting-note">Join at your scheduled time. Google Meet opens in a new tab.</p>
+      </> : <div className="approved-waiting"><span>{conflict?<CircleAlert size={20} aria-hidden="true"/>:<Clock3 size={20} aria-hidden="true"/>}</span><div><h4>{conflict?'Your meeting link is on hold':'Your meeting link is on its way'}</h4><p>{conflict?'The practice will review your time before a meeting link is shared.':'You can stay on this page or return later. Your link will also be sent in a Google Calendar invitation once ready.'}</p></div></div>}
+      <div className="approved-tools">
+        {meetingUrl && <button type="button" onClick={copyLink}><Copy size={14} aria-hidden="true"/> Copy meeting link</button>}
+        <button type="button" disabled={refreshing} onClick={refresh} aria-busy={refreshing}>{refreshing?<LoaderCircle className="approved-spinner" size={14} aria-hidden="true"/>:<RefreshCw size={14} aria-hidden="true"/>}{refreshing?'Checking…':'Refresh status'}</button>
+      </div>
+      <div className="approved-feedback" aria-live="polite" role="status">{feedback}</div>
+      {error && <p className="error" role="alert">{error}</p>}
+    </section>
+
     <div className="approved-footer"><button type="button" onClick={onReturn}>Return to website</button><button type="button" onClick={onBookAgain}>Request another appointment</button></div>
   </div>;
 }
