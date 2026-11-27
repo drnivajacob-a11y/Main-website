@@ -1,6 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import { useApp } from '../../context/AppContext';
-import { Menu, X, Lock, ArrowRight } from 'lucide-react';
+import { Menu, X } from 'lucide-react';
 import { motion, AnimatePresence } from 'framer-motion';
 
 export const PatientNav: React.FC = () => {
@@ -110,14 +110,6 @@ export const PatientNav: React.FC = () => {
               BOOK A CONSULTATION
             </button>
 
-            {/* Discreet Portal Key */}
-            <button
-              onClick={() => setActiveView('admin-login')}
-              className={`opacity-70 hover:opacity-100 transition-opacity p-1 ${navigationText}`}
-              title="Dr. Niva Portal Access"
-            >
-              <Lock className="w-3.5 h-3.5" />
-            </button>
           </nav>
 
           {/* Mobile Menu Button */}
@@ -186,16 +178,6 @@ export const PatientNav: React.FC = () => {
                   className="w-full py-3 rounded-full bg-[#332B27] text-white text-xs font-semibold uppercase tracking-wider text-center block shadow-xs"
                 >
                   BOOK A CONSULTATION
-                </button>
-                <button
-                  onClick={() => {
-                    setMobileMenuOpen(false);
-                    setActiveView('admin-login');
-                  }}
-                  className="w-full py-2 text-center text-xs text-[#332B27]/50 hover:text-[#332B27] flex items-center justify-center gap-1.5"
-                >
-                  <Lock className="w-3 h-3" />
-                  <span>Dr. Niva Portal Login</span>
                 </button>
               </div>
             </motion.div>

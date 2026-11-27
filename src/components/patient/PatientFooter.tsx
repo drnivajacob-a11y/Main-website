@@ -1,12 +1,9 @@
 import React from 'react';
-import { useApp } from '../../context/AppContext';
 import { DOCTOR_INFO } from '../../data/initialData';
-import { Lock, ArrowUpRight } from 'lucide-react';
+import { ArrowUpRight } from 'lucide-react';
 import { HandDrawnCurl } from '../common/OrganicMotifs';
 
 export const PatientFooter: React.FC = () => {
-  const { setActiveView } = useApp();
-
   const scrollToSection = (id: string) => {
     const el = document.getElementById(id);
     if (el) {
@@ -128,17 +125,10 @@ export const PatientFooter: React.FC = () => {
 
         </div>
 
-        {/* Crisis Notice & Portal Lock */}
+        {/* Copyright */}
         <div className="pt-8 border-t border-[#FAF7F0]/10 flex flex-col sm:flex-row items-center justify-between gap-4 text-xs text-[#FAF7F0]/40">
           <p>© {new Date().getFullYear()} Dr. Niva Jacob. All rights reserved.</p>
 
-          <button
-            onClick={() => setActiveView('admin-login')}
-            className="inline-flex items-center gap-1.5 text-xs text-[#FAF7F0]/40 hover:text-[#FAF7F0] transition-colors py-1 px-2.5 rounded-lg hover:bg-white/5 cursor-pointer"
-          >
-            <Lock className="w-3 h-3" />
-            <span>Doctor Portal</span>
-          </button>
         </div>
 
       </div>

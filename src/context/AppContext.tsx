@@ -1,4 +1,5 @@
 import {api, savedAccess, rememberAccess, loadBooking} from '../utils/api';
+import { isPortalPath, resolveAppView, pathForView } from '../utils/routes';
 import React, { createContext, useContext, useState, useEffect } from 'react';
 import { Appointment, BlockedSlot, DayAvailability, AppView, AdminTab, AppointmentStatus, ServiceType, ClinicalConsultationNote, DigitalPrescription, PatientType } from '../types';
 import { 
@@ -132,7 +133,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       if(!active||data.authenticated!==true)return;
       setIsAdminAuthenticated(true);setStaffId('doctor');
       sessionStorage.setItem('dr_niva_admin_auth','true');
-      if(['#admin','#admin-portal'].includes(window.location.hash))setActiveViewState('admin');
+      if(isPortalPath(window.location.pathname))setActiveViewState('admin');
     }).catch(()=>{sessionStorage.removeItem('dr_niva_admin_auth');});
     // An emailed access link carries its credential in the fragment, never in request logs.
     const fragment=window.location.hash;
@@ -159,7 +160,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   const verifyAdminPasscode = async (code:string):Promise<boolean> => {
     const result=await api<{authenticated:boolean}>('/admin/login',{method:'POST',body:JSON.stringify({password:code})});
     if(result.authenticated!==true)throw new Error('The backend did not confirm your sign-in.');
-    setStaffId('doctor');setIsAdminAuthenticated(true);sessionStorage.setItem('dr_niva_admin_auth','true');setActiveViewState('admin');window.location.hash='admin';return true;
+    setStaffId('doctor');setIsAdminAuthenticated(true);sessionStorage.setItem('dr_niva_admin_auth','true');setActiveViewState('admin');window.history.replaceState(null,'',pathForView('admin'));return true;
   };
   const logoutAdmin = () => {
     void api('/admin/logout',{method:'POST'}).then(()=>{
@@ -204,67 +205,31 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     return newRx;
   };
 
-  const [activeView, setActiveViewState] = useState<AppView>(() => {
-    if (typeof window !== 'undefined') {
-      const hash = window.location.hash.toLowerCase();
-      if (hash === '#admin') {
-        // If not authenticated, open passcode screen
-        const isAuth = sessionStorage.getItem('dr_niva_admin_auth') === 'true';
-        return isAuth ? 'admin' : 'admin-login';
-      }
-      if (hash === '#admin-portal' || hash === '#portal' || hash === '#login') return 'admin-login';
-      if (hash === '#booking' || hash === '#book') return 'patient-booking';
-    }
-    return 'patient-home';
-  });
+  const [activeView, setActiveViewState] = useState<AppView>(() =>
+    resolveAppView(window.location.pathname, window.location.hash, false),
+  );
 
   const setActiveView = (view: AppView) => {
-    // Enforce passcode verification before accessing admin
-    if (view === 'admin' && !isAdminAuthenticated) {
-      setActiveViewState('admin-login');
-      if (typeof window !== 'undefined') {
-        window.location.hash = 'admin-portal';
-      }
-      return;
+    const nextView = view === 'admin' && !isAdminAuthenticated ? 'admin-login' : view;
+    const path = pathForView(nextView);
+    if (window.location.pathname + window.location.search + window.location.hash !== path) {
+      window.history.pushState(null, '', path);
     }
-
-    setActiveViewState(view);
-    if (typeof window !== 'undefined') {
-      if (view === 'admin') {
-        window.location.hash = 'admin';
-      } else if (view === 'admin-login') {
-        window.location.hash = 'admin-portal';
-      } else if (view === 'patient-booking') {
-        window.location.hash = 'booking';
-      } else if (view === 'patient-home') {
-        if (['#admin', '#admin-portal', '#portal', '#booking', '#book'].includes(window.location.hash)) {
-          window.history.replaceState(null, '', window.location.pathname + window.location.search);
-        }
-      }
-    }
+    setActiveViewState(nextView);
   };
 
-  // Sync hash changes from browser back/forward or manual hash entry
+  // Path-based portal routing also supports refresh and browser back/forward.
+  // Session storage is never accepted as proof of an authenticated session.
   useEffect(() => {
-    const handleHash = () => {
-      const hash = window.location.hash.toLowerCase();
-      if (hash === '#admin') {
-        if (sessionStorage.getItem('dr_niva_admin_auth') === 'true') {
-          setActiveViewState('admin');
-        } else {
-          setActiveViewState('admin-login');
-        }
-      } else if (hash === '#admin-portal' || hash === '#portal' || hash === '#login') {
-        setActiveViewState('admin-login');
-      } else if (hash === '#booking' || hash === '#book') {
-        setActiveViewState('patient-booking');
-      } else if (hash === '#home' || hash === '' || hash === '#') {
-        setActiveViewState('patient-home');
-      }
+    const handleLocation = () => {
+      setActiveViewState(resolveAppView(window.location.pathname, window.location.hash, isAdminAuthenticated));
     };
-
-    window.addEventListener('hashchange', handleHash);
-    return () => window.removeEventListener('hashchange', handleHash);
+    window.addEventListener('hashchange', handleLocation);
+    window.addEventListener('popstate', handleLocation);
+    return () => {
+      window.removeEventListener('hashchange', handleLocation);
+      window.removeEventListener('popstate', handleLocation);
+    };
   }, [isAdminAuthenticated]);
 
   const [adminTab, setAdminTab] = useState<AdminTab>('overview');

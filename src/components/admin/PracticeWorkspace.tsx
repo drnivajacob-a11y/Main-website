@@ -16,7 +16,7 @@ export const PracticeWorkspace = () => {
 
   return <div className="practice-shell approvals-workspace">
     <aside className="practice-sidebar">
-      <a href="#home" onClick={() => app.setActiveView('patient-home')} className="practice-brand">Niva<span>ONLINE PRACTICE</span></a>
+      <a href="/" onClick={event => {event.preventDefault();app.setActiveView('patient-home');}} className="practice-brand">Niva<span>ONLINE PRACTICE</span></a>
       <nav aria-label="Practice dashboard">
         <button type="button" className={tab === 'week' ? 'active' : ''} aria-current={tab === 'week' ? 'page' : undefined} onClick={() => setTab('week')}><CalendarDays size={18}/> This week</button>
         {app.can('appointments') && <button type="button" className={tab === 'approvals' ? 'active' : ''} aria-current={tab === 'approvals' ? 'page' : undefined} onClick={() => setTab('approvals')}><ClipboardCheck size={18}/> Approvals {pending.length > 0 && <small>{pending.length}</small>}</button>}

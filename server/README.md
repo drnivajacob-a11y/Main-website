@@ -62,6 +62,8 @@ After configuring providers, redeploy and use **Connected services → Retry aft
 
 ## Admin and event endpoints
 
+The doctor workspace is available directly at `/portal`. It is not linked from public navigation or the footer. The former public hash routes (`/#admin`, `/#admin-portal`, `/#portal`, `/#login`) no longer open sign-in. Refresh and browser navigation preserve `/portal`; access still requires the server-verified admin session. Vercel sends `X-Robots-Tag: noindex, nofollow` on the portal path.
+
 - Admin authentication: `/api/admin/login`, `/session`, `/logout`. Hashed random sessions expire after eight hours; cookies are HttpOnly, SameSite=Strict and Secure in production. Mutation origins must match the configured app origin.
 - `/api/admin/appointments` lists approval requests. `/api/admin/calendar?start=YYYY-MM-DD` reads the configured Google calendar for seven days; without credentials it returns `{connected:false,events:[]}`.
 - `/api/admin/availability` reads or updates weekly rules for this custom booking UI. Google's Appointment Schedule hours must be edited in Google.
