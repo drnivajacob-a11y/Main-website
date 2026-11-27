@@ -6,12 +6,14 @@ import { PracticeWorkspace } from './components/admin/PracticeWorkspace';
 import { AdminPortalPage } from './components/admin/AdminPortalPage';
 import { CommandPalette } from './components/admin/CommandPalette';
 import { ToastContainer } from './components/common/Toast';
+import { PageMetadata } from './components/common/PageMetadata';
 
 const AppContent: React.FC = () => {
   const { activeView } = useApp();
 
   return (
     <>
+      <PageMetadata view={activeView} />
       {/* Dynamic View Router */}
       {activeView === 'patient-home' && <PatientHome />}
       {activeView === 'patient-booking' && <BookingWorkspace />}

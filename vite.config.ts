@@ -1,11 +1,36 @@
 import tailwindcss from '@tailwindcss/vite';
 import react from '@vitejs/plugin-react';
 import path from 'path';
-import {defineConfig} from 'vite';
+import {defineConfig, loadEnv, type Plugin} from 'vite';
+import { readFile, writeFile } from 'node:fs/promises';
+import { siteOrigin, withPageMetadata } from './src/utils/siteMetadata';
 
-export default defineConfig(() => {
+export default defineConfig(({mode}) => {
+  const env = {...loadEnv(mode, process.cwd(), ['SITE_URL', 'APP_URL', 'VERCEL_']), ...process.env};
+  const origin = siteOrigin(env);
+  const deploymentNoindex = env.VERCEL_ENV === 'preview';
+  let outDir = '';
+  let building = false;
+  const metadata: Plugin = {
+    name: 'niva-site-metadata',
+    configResolved(config) { outDir = path.resolve(config.root, config.build.outDir); building = config.command === 'build'; },
+    transformIndexHtml(html, context) {
+      return withPageMetadata(html, /^\/portal\/?$/.test(context.path) ? 'portal' : 'home', origin, deploymentNoindex);
+    },
+    async closeBundle() {
+      if (!building) return;
+      const home = await readFile(path.join(outDir, 'index.html'), 'utf8');
+      const privacyPath = path.join(outDir, 'privacy.html');
+      await Promise.all([
+        writeFile(path.join(outDir, 'portal.html'), withPageMetadata(home, 'portal', origin, deploymentNoindex)),
+        readFile(privacyPath, 'utf8').then(html => writeFile(privacyPath, withPageMetadata(html, 'privacy', origin, deploymentNoindex))),
+        writeFile(path.join(outDir, 'robots.txt'), deploymentNoindex ? 'User-agent: *\nDisallow: /\n' : `User-agent: *\nAllow: /\nDisallow: /portal\n\nSitemap: ${origin}/sitemap.xml\n`),
+        writeFile(path.join(outDir, 'sitemap.xml'), `<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9"><url><loc>${origin}/</loc></url><url><loc>${origin}/privacy.html</loc></url></urlset>\n`),
+      ]);
+    },
+  };
   return {
-    plugins: [react(), tailwindcss()],
+    plugins: [react(), tailwindcss(), metadata],
     resolve: {
       alias: {
         '@': path.resolve(__dirname, '.'),

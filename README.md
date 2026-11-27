@@ -21,3 +21,11 @@ npm run build
 ```
 
 See [backend setup and API guide](server/README.md) and [security boundaries](server/SECURITY.md). `npm start` remains available for a persistent Node installation with the local filtering gateway; Vercel uses the exported Function instead.
+
+## Page metadata and moving hosts
+
+Set `SITE_URL` to the final public HTTPS origin (for example, `https://your-domain.com`) **before building** on the new host. Do not include a path, query or fragment. The build uses `SITE_URL`, then `APP_URL`, then `VERCEL_PROJECT_PRODUCTION_URL` or `VERCEL_URL`. Keep the backend's `APP_URL` set to the same live origin for cookies, request validation and emailed booking links. These values are public origins, not credentials. Redeploy after changing them.
+
+The build writes complete titles, descriptions, canonical URLs, Open Graph and Twitter tags directly into HTML, along with `robots.txt` and `sitemap.xml`. No JavaScript is needed to read sharing metadata. `/portal` and `/portal/` serve a separate noindex document; the public sitemap includes only the homepage and privacy notice. Vercel Preview builds are noindex and disallow crawling. Booking is a fragment view of the homepage, so its canonical stays at `/`; the browser title updates when entering booking or the portal.
+
+The 1200 × 630 sharing image is `public/images/dr-niva-social.jpg`. Its editable layout is `docs/social-card.html`, which can be previewed through the local Vite server and captured at exactly 1200 × 630. It uses the existing hero portrait and brand fonts; no domain is printed in the image. The canonical and sharing-image URLs adapt to `SITE_URL` at build time. Social platforms may cache earlier previews until they re-fetch the page.

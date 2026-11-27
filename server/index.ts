@@ -39,6 +39,10 @@ if (production && !config.encryptionKey)
   );
 const { app, store, runJobs } = await createApp(config);
 if (production) {
+  app.get(['/portal', '/portal/'], (_req, res) => {
+    res.set('X-Robots-Tag', 'noindex, nofollow');
+    res.sendFile(path.resolve('dist/portal.html'));
+  });
   app.use(
     express.static(path.resolve("dist"), {
       dotfiles: "deny",
