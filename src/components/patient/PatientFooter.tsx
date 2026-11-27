@@ -1,5 +1,4 @@
 import React from 'react';
-import { DOCTOR_INFO } from '../../data/initialData';
 import { ArrowUpRight } from 'lucide-react';
 import { HandDrawnCurl } from '../common/OrganicMotifs';
 
@@ -12,7 +11,7 @@ export const PatientFooter: React.FC = () => {
   };
 
   return (
-    <footer className="bg-[#332B27] text-[#FAF7F0] texture-cocoa-grain py-20 sm:py-28 relative overflow-hidden border-t border-[#FAF7F0]/10 font-sans-clean">
+    <footer role="contentinfo" aria-label="Website footer" className="bg-[#332B27] text-[#FAF7F0] texture-cocoa-grain py-20 sm:py-28 relative overflow-hidden border-t border-[#FAF7F0]/10 font-sans-clean">
       <div className="max-w-6xl mx-auto px-6 space-y-16 relative z-10">
         
         {/* Main Footer Header */}
@@ -38,7 +37,7 @@ export const PatientFooter: React.FC = () => {
             <p className="font-bold uppercase tracking-wider text-[#F1E3A6]">Practice</p>
             <ul className="space-y-2">
               <li>
-                <button onClick={() => scrollToSection('about')} className="hover:text-[#FAF7F0] transition-colors">
+                <button onClick={() => scrollToSection('introduction')} className="hover:text-[#FAF7F0] transition-colors">
                   About Dr. Niva
                 </button>
               </li>
@@ -60,15 +59,10 @@ export const PatientFooter: React.FC = () => {
             </ul>
           </div>
 
-          {/* Col 2: Content & Legal */}
+          {/* Col 2: Existing help and policy pages */}
           <div className="space-y-3">
-            <p className="font-bold uppercase tracking-wider text-[#F1E3A6]">Content & Policies</p>
+            <p className="font-bold uppercase tracking-wider text-[#F1E3A6]">Helpful links</p>
             <ul className="space-y-2">
-              <li>
-                <button onClick={() => scrollToSection('resources')} className="hover:text-[#FAF7F0] transition-colors">
-                  Resources Library
-                </button>
-              </li>
               <li>
                 <button onClick={() => scrollToSection('faq')} className="hover:text-[#FAF7F0] transition-colors">
                   Frequently Asked Questions
@@ -76,9 +70,6 @@ export const PatientFooter: React.FC = () => {
               </li>
               <li>
                 <a href="/privacy.html" className="hover:text-[#FAF7F0]">Privacy Policy</a>
-              </li>
-              <li>
-                <span className="cursor-default hover:text-[#FAF7F0]">Terms of Care</span>
               </li>
             </ul>
           </div>
@@ -110,17 +101,24 @@ export const PatientFooter: React.FC = () => {
                 </a>
               </li>
               <li>
-                <span className="font-mono-tabular text-[#FAF7F0]/50">care@drnivajacob.com</span>
+                <a
+                  href="mailto:drnivajacob@gmail.com"
+                  className="inline-block max-w-full [overflow-wrap:anywhere] hover:text-[#FAF7F0] transition-colors"
+                >
+                  drnivajacob@gmail.com
+                </a>
               </li>
             </ul>
           </div>
 
-          {/* Col 4: Credentials */}
-          <div className="space-y-2 text-[11px] text-[#FAF7F0]/50 leading-relaxed font-light">
-            <p className="font-medium text-[#FAF7F0]">{DOCTOR_INFO.name}</p>
-            <p>{DOCTOR_INFO.qualifications}</p>
-            <p className="font-mono-tabular">KMC Reg. {DOCTOR_INFO.registrationNo}</p>
-            <p className="pt-2">Pan-India & International Telehealth</p>
+          {/* Col 4: Practice details reflected in the booking page */}
+          <div className="space-y-3">
+            <p className="font-bold uppercase tracking-wider text-[#F1E3A6]">Online practice</p>
+            <div className="space-y-2 leading-relaxed">
+              <p>Consultation · 20 minutes</p>
+              <p>Therapy · 50 or 75 minutes</p>
+              <p>Appointment times in IST</p>
+            </div>
           </div>
 
         </div>
