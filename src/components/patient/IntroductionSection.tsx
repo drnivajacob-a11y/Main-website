@@ -27,16 +27,13 @@ export const IntroductionSection: React.FC = () => {
               <OrganicShape variant="candid" opacity={0.4} className="w-full h-full" />
             </div>
 
-            {/* Image Container with vertical clip-path reveal & subtle internal scale */}
-            <motion.div
+            {/* Keep the portrait visible before hydration and while scrolling. A fully
+                clipped reveal can prevent its own intersection observer from firing. */}
+            <div
               className="relative w-full max-w-md overflow-hidden shadow-lg border border-[#332B27]/10"
               style={{
                 borderRadius: '2px 42px 2px 32px',
               }}
-              initial={{ clipPath: shouldReduceMotion ? 'inset(0% 0% 0% 0%)' : 'inset(100% 0% 0% 0%)' }}
-              whileInView={{ clipPath: 'inset(0% 0% 0% 0%)' }}
-              viewport={standardViewport}
-              transition={{ duration: shouldReduceMotion ? 0.01 : 1.1, ease: editorialEase }}
             >
               <motion.img
                 src={doctorPortrait}
@@ -55,7 +52,7 @@ export const IntroductionSection: React.FC = () => {
               <div className="absolute bottom-3 left-4 text-[10px] uppercase font-mono-tabular tracking-widest text-[#FAF7F0]/90 bg-[#332B27]/40 backdrop-blur-xs px-2.5 py-1 rounded-sm">
                 Dr. Niva Jacob
               </div>
-            </motion.div>
+            </div>
 
           </div>
 
