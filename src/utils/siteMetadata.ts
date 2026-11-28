@@ -21,6 +21,18 @@ export const PAGE_METADATA = {
     path: '/privacy.html',
     private: false,
   },
+  policies: {
+    title: 'Consultation Policies | Dr. Niva Jacob',
+    description: 'Read about online consultations with Dr. Niva Jacob, Google Meet, clinical suitability, and the scope and limitations of care.',
+    path: '/policies.html',
+    private: false,
+  },
+  cancellation: {
+    title: 'Cancellation & Rescheduling | Dr. Niva Jacob',
+    description: 'How to contact Dr. Niva Jacob’s practice to cancel or reschedule an online appointment and confirm changes to your booking.',
+    path: '/cancellation-rescheduling.html',
+    private: false,
+  },
   portal: {
     title: 'Doctor Portal | Dr. Niva Jacob',
     description: 'Private sign-in for Dr. Niva Jacob’s appointment workspace.',

@@ -20,12 +20,20 @@ export default defineConfig(({mode}) => {
     async closeBundle() {
       if (!building) return;
       const home = await readFile(path.join(outDir, 'index.html'), 'utf8');
-      const privacyPath = path.join(outDir, 'privacy.html');
+      const publicPages = [
+        ['privacy.html', 'privacy'],
+        ['policies.html', 'policies'],
+        ['cancellation-rescheduling.html', 'cancellation'],
+      ] as const;
       await Promise.all([
         writeFile(path.join(outDir, 'portal.html'), withPageMetadata(home, 'portal', origin, deploymentNoindex)),
-        readFile(privacyPath, 'utf8').then(html => writeFile(privacyPath, withPageMetadata(html, 'privacy', origin, deploymentNoindex))),
+        ...publicPages.map(async ([file, page]) => {
+          const filePath = path.join(outDir, file);
+          const html = await readFile(filePath, 'utf8');
+          await writeFile(filePath, withPageMetadata(html, page, origin, deploymentNoindex));
+        }),
         writeFile(path.join(outDir, 'robots.txt'), deploymentNoindex ? 'User-agent: *\nDisallow: /\n' : `User-agent: *\nAllow: /\nDisallow: /portal\n\nSitemap: ${origin}/sitemap.xml\n`),
-        writeFile(path.join(outDir, 'sitemap.xml'), `<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9"><url><loc>${origin}/</loc></url><url><loc>${origin}/privacy.html</loc></url></urlset>\n`),
+        writeFile(path.join(outDir, 'sitemap.xml'), `<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9"><url><loc>${origin}/</loc></url>${publicPages.map(([file]) => `<url><loc>${origin}/${file}</loc></url>`).join('')}</urlset>\n`),
       ]);
     },
   };
