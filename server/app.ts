@@ -13,6 +13,7 @@ import express, {
 } from "express";
 import { randomUUID, randomInt, timingSafeEqual } from "node:crypto";
 import { SERVICES } from "../src/data/initialData";
+import { BOOKING_POLICY_VERSION } from "../src/utils/bookingPolicies";
 import type { DayAvailability, PracticeEvent, CalendarPreviewEvent } from "../src/types";
 import { parsePhoneNumberFromString } from "libphonenumber-js";
 import {
@@ -426,6 +427,11 @@ export async function createApp(
     "/api/appointments",
     asyncRoute(async (req, res) => {
       await rate(req, "bookings", 20);
+      requireValue(
+        req.body.bookingPolicyVersion === BOOKING_POLICY_VERSION,
+        400,
+        "Please review the latest booking information and policies before requesting an appointment.",
+      );
       const {
         patientName,
         patientEmail,
@@ -481,6 +487,7 @@ export async function createApp(
           time,
           serviceId,
           reason,
+          BOOKING_POLICY_VERSION,
         ]),
       );
       const previous = await store.db
@@ -517,6 +524,8 @@ export async function createApp(
         durationMin: service!.durationMin,
         fee: service!.fee,
         reason,
+        bookingPolicyVersion: BOOKING_POLICY_VERSION,
+        bookingPolicyAcceptedAt: new Date().toISOString(),
         status: "pending",
         paymentStatus: "not_required",
         clinicId: "online",

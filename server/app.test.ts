@@ -5,6 +5,7 @@ import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { createApp } from "./app";
+import { BOOKING_POLICY_VERSION } from "../src/utils/bookingPolicies";
 import { Store } from "./store";
 import { AppError, createProviders, type Config, type Providers } from "./providers";
 const config: Config = {
@@ -30,6 +31,7 @@ const payload = () => ({
   time: "09:00",
   fee: 1,
   durationMin: 1,
+  bookingPolicyVersion: BOOKING_POLICY_VERSION,
   status: "confirmed",
   paymentStatus: "paid",
 });
@@ -197,6 +199,29 @@ test("server prices bookings, prevents overlap and requires a private patient cr
       { "Idempotency-Key": randomUUID() },
     );
     assert.equal(invalid.status, 400);
+  } finally {
+    await f.close();
+  }
+});
+test("booking requires the current acknowledgement and stores a server-generated acceptance timestamp", async () => {
+  const f = await fixture();
+  try {
+    for (const bookingPolicyVersion of [undefined, false, "old-policy"]) {
+      const rejected = await f.request("/appointments", "POST", {...payload(), bookingPolicyVersion}, {
+        "Idempotency-Key": randomUUID(),
+      });
+      assert.equal(rejected.status, 400);
+    }
+    assert.equal((await f.store.list()).length, 0);
+    const before = Date.now();
+    const created = await f.request("/appointments", "POST", {...payload(), bookingPolicyAcceptedAt: "1900-01-01T00:00:00.000Z"}, {
+      "Idempotency-Key": randomUUID(),
+    });
+    assert.equal(created.status, 201);
+    const stored = await f.store.get(created.value.appointment.id);
+    assert.equal(stored!.bookingPolicyVersion, BOOKING_POLICY_VERSION);
+    assert.ok(Date.parse(stored!.bookingPolicyAcceptedAt!) >= before);
+    assert.ok(Date.parse(stored!.bookingPolicyAcceptedAt!) <= Date.now());
   } finally {
     await f.close();
   }

@@ -114,6 +114,8 @@ export interface Appointment {
   patientType?: PatientType;
   sickness?: string; // e.g. "Severe Nocturnal Panic & Somatic Hyperarousal"
   reason?: string;
+  bookingPolicyVersion?: string;
+  bookingPolicyAcceptedAt?: string;
   consultingFor?: string;
   serviceId: ServiceType;
   clinicId: string;
