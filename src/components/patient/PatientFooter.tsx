@@ -3,13 +3,6 @@ import { ArrowUpRight } from 'lucide-react';
 import { HandDrawnCurl } from '../common/OrganicMotifs';
 
 export const PatientFooter: React.FC = () => {
-  const scrollToSection = (id: string) => {
-    const el = document.getElementById(id);
-    if (el) {
-      el.scrollIntoView({ behavior: 'smooth' });
-    }
-  };
-
   return (
     <footer role="contentinfo" aria-label="Website footer" className="bg-[#332B27] text-[#FAF7F0] texture-cocoa-grain py-20 sm:py-28 relative overflow-hidden border-t border-[#FAF7F0]/10 font-sans-clean">
       <div className="max-w-6xl mx-auto px-6 space-y-16 relative z-10">
@@ -37,22 +30,22 @@ export const PatientFooter: React.FC = () => {
             <p className="font-bold uppercase tracking-wider text-[#F1E3A6]">Practice</p>
             <ul className="space-y-2">
               <li>
-                <a href="/#introduction" onClick={event => {if (event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return; event.preventDefault(); scrollToSection('introduction');}} className="hover:text-[#FAF7F0] transition-colors">
+                <a href="/#introduction" className="hover:text-[#FAF7F0] transition-colors">
                   About Dr. Niva
                 </a>
               </li>
               <li>
-                <a href="/#consultations" onClick={event => {if (event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return; event.preventDefault(); scrollToSection('consultations');}} className="hover:text-[#FAF7F0] transition-colors">
+                <a href="/#consultations" className="hover:text-[#FAF7F0] transition-colors">
                   Consultations & Therapy
                 </a>
               </li>
               <li>
-                <a href="/#areas-i-help-with" onClick={event => {if (event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return; event.preventDefault(); scrollToSection('areas-i-help-with');}} className="hover:text-[#FAF7F0] transition-colors">
+                <a href="/#areas-i-help-with" className="hover:text-[#FAF7F0] transition-colors">
                   Areas I Help With
                 </a>
               </li>
               <li>
-                <a href="/#the-curly-shrink" onClick={event => {if (event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return; event.preventDefault(); scrollToSection('the-curly-shrink');}} className="hover:text-[#FAF7F0] transition-colors">
+                <a href="/#the-curly-shrink" className="hover:text-[#FAF7F0] transition-colors">
                   The Curly Shrink
                 </a>
               </li>
@@ -64,7 +57,7 @@ export const PatientFooter: React.FC = () => {
             <p className="font-bold uppercase tracking-wider text-[#F1E3A6]">Helpful links</p>
             <ul className="space-y-2">
               <li>
-                <a href="/#faq" onClick={event => {if (event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return; event.preventDefault(); scrollToSection('faq');}} className="hover:text-[#FAF7F0] transition-colors">
+                <a href="/#faq" className="hover:text-[#FAF7F0] transition-colors">
                   Frequently Asked Questions
                 </a>
               </li>

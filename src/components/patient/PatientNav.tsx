@@ -26,21 +26,6 @@ export const PatientNav: React.FC = () => {
     return () => window.removeEventListener('keydown', closeOnEscape);
   }, [mobileMenuOpen]);
 
-  const scrollToSection = (id: string) => {
-    setMobileMenuOpen(false);
-    setActiveView('patient-home');
-    const el = document.getElementById(id);
-    if (el) {
-      el.scrollIntoView({ behavior: 'smooth' });
-    }
-  };
-
-  const followSection = (event: React.MouseEvent<HTMLAnchorElement>, id: string) => {
-    if (event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
-    event.preventDefault();
-    scrollToSection(id);
-  };
-
   const navigationText = scrolled ? 'text-[#332B27]' : 'text-[#FAF7F0]';
   const linkClass = `transition-colors cursor-pointer py-1 ${scrolled ? 'hover:text-[#332B27]' : 'hover:text-[#F1E3A6]'}`;
   const bookingColor = scrolled
@@ -80,25 +65,25 @@ export const PatientNav: React.FC = () => {
 
           {/* Desktop Navigation Links - Extremely Minimal */}
           <nav className={`hidden xl:flex items-center gap-7 text-[13px] font-sans-clean font-medium ${navigationText}`}>
-            <a href="/#consultations" onClick={event => followSection(event, 'consultations')}
+            <a href="/#consultations" onClick={() => setMobileMenuOpen(false)}
               className={linkClass}
             >
               Consultations
             </a>
 
-            <a href="/#areas-i-help-with" onClick={event => followSection(event, 'areas-i-help-with')}
+            <a href="/#areas-i-help-with" onClick={() => setMobileMenuOpen(false)}
               className={linkClass}
             >
               Areas I Help With
             </a>
 
-            <a href="/#the-curly-shrink" onClick={event => followSection(event, 'the-curly-shrink')}
+            <a href="/#the-curly-shrink" onClick={() => setMobileMenuOpen(false)}
               className={linkClass}
             >
               The Curly Shrink
             </a>
 
-            <a href="/#faq" onClick={event => followSection(event, 'faq')}
+            <a href="/#faq" onClick={() => setMobileMenuOpen(false)}
               className={linkClass}
             >
               Resources
@@ -146,22 +131,22 @@ export const PatientNav: React.FC = () => {
               id="patient-mobile-menu"
               className="xl:hidden max-h-[calc(100dvh-150px)] overflow-y-auto mt-4 pt-4 border-t border-[#332B27]/10 space-y-3 bg-[#FAF7F0] rounded-2xl p-4 shadow-lg pointer-events-auto"
             >
-              <a href="/#consultations" onClick={event => followSection(event, 'consultations')}
+              <a href="/#consultations" onClick={() => setMobileMenuOpen(false)}
                 className="block w-full text-left py-2 text-base font-editorial text-[#332B27]"
               >
                 Consultations
               </a>
-              <a href="/#areas-i-help-with" onClick={event => followSection(event, 'areas-i-help-with')}
+              <a href="/#areas-i-help-with" onClick={() => setMobileMenuOpen(false)}
                 className="block w-full text-left py-2 text-base font-editorial text-[#332B27]"
               >
                 Areas I Help With
               </a>
-              <a href="/#the-curly-shrink" onClick={event => followSection(event, 'the-curly-shrink')}
+              <a href="/#the-curly-shrink" onClick={() => setMobileMenuOpen(false)}
                 className="block w-full text-left py-2 text-base font-editorial text-[#332B27]"
               >
                 The Curly Shrink
               </a>
-              <a href="/#faq" onClick={event => followSection(event, 'faq')}
+              <a href="/#faq" onClick={() => setMobileMenuOpen(false)}
                 className="block w-full text-left py-2 text-base font-editorial text-[#332B27]"
               >
                 Resources
