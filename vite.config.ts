@@ -38,7 +38,7 @@ export default defineConfig(({mode}) => {
     },
   };
   return {
-    build: { manifest: true },
+    build: { manifest: true, sourcemap: false },
     plugins: [react(), tailwindcss(), metadata],
     resolve: {
       alias: {

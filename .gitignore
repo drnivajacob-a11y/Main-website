@@ -15,3 +15,20 @@ dist-server/
 *.key
 *.pem
 .vercel
+
+# Local credentials and exported data must never be committed.
+.secrets/
+.credentials/
+.netrc
+.npmrc
+.pypirc
+backups/
+*.p12
+*.pfx
+*.dump
+*.backup
+*.bak
+*.db
+*.db-wal
+*.db-shm
+*.tfstate*

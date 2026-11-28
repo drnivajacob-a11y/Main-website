@@ -1,4 +1,4 @@
-import {readFile, writeFile} from 'node:fs/promises';
+import {readFile, writeFile, rm} from 'node:fs/promises';
 import {createServer} from 'vite';
 import assert from 'node:assert/strict';
 
@@ -30,6 +30,8 @@ try {
   const html = await readFile('dist/index.html', 'utf8');
   if (!html.includes('<div id="root"></div>')) throw new Error('The public render target is missing.');
   await writeFile('dist/index.html', html.replace('<div id="root"></div>', `<div id="root" data-prerender="home">${markup}</div>`));
+  // The manifest is only needed by this build step, never by the public site.
+  await rm('dist/.vite', {recursive: true, force: true});
   console.log('Prerendered the existing public homepage for users and search engines.');
 } finally {
   await server.close();

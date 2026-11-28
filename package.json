@@ -5,7 +5,7 @@
   "type": "module",
   "scripts": {
     "dev": "node scripts/dev.mjs",
-    "build": "vite build && node scripts/prerender.mjs && npm run build:server",
+    "build": "vite build && node scripts/prerender.mjs && node scripts/check-public-build.mjs && npm run build:server",
     "preview": "vite preview",
     "clean": "rm -rf dist server.js",
     "lint": "tsc --noEmit",

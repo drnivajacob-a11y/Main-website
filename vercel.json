@@ -14,6 +14,22 @@
   },
   "rewrites": [
     {
+      "source": "/:path(\\.(?:env|git|vercel|vite)(?:[./].*)?)",
+      "destination": "/api/index"
+    },
+    {
+      "source": "/:path((?:server|scripts|src|data|backups|dist-server|node_modules|docs)(?:/.*)?)",
+      "destination": "/api/index"
+    },
+    {
+      "source": "/:path(.*\\.(?:map|sqlite(?:-wal|-shm)?|db|sql|key|pem|p12|pfx|dump|bak|backup|log))",
+      "destination": "/api/index"
+    },
+    {
+      "source": "/:path((?:package(?:-lock)?|tsconfig|vercel)\\.json|vite\\.config\\.[jt]s|(?:README|SECURITY)\\.md)",
+      "destination": "/api/index"
+    },
+    {
       "source": "/api/:path*",
       "destination": "/api/index"
     },
