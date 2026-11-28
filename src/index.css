@@ -658,7 +658,7 @@
   .portal-page { padding: 20px 16px; }
   .portal-page > section { margin: 24px auto; padding: 28px 22px; }
   .portal-page h1 { font-size: clamp(32px,9vw,40px); }
-  .patient-navigation button, #patient-mobile-menu button { min-height: 44px; }
+  .patient-navigation button, .patient-navigation a, #patient-mobile-menu button, #patient-mobile-menu a { min-height: 44px; }
   #patient-mobile-menu button { font-size: 16px; }
 }
 @media (max-width: 359px) {
@@ -941,3 +941,6 @@
   .booking-page .booking-policy-dialog h2 { font-size: 34px; margin-bottom: 20px; }
   .booking-policy-copy p { font-size: 12px; line-height: 1.85; }
 }
+
+/* Keep deep links to the existing services clear of the fixed navigation. */
+[id^="service-"] { scroll-margin-top: 110px; }

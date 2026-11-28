@@ -1,6 +1,7 @@
 import { useEffect } from 'react';
 import type { AppView } from '../../types';
 import { PAGE_METADATA } from '../../utils/siteMetadata';
+import {structuredDataJson} from '../../utils/structuredData';
 
 export function PageMetadata({ view }: { view: AppView }) {
   useEffect(() => {
@@ -10,6 +11,16 @@ export function PageMetadata({ view }: { view: AppView }) {
     const url = new URL(page.path, origin).href;
     const robots = document.querySelector<HTMLMetaElement>('meta[name="robots"]');
     document.title = page.title;
+    const existingData = document.getElementById('niva-structured-data');
+    if (view === 'patient-home') {
+      const script = existingData || document.createElement('script');
+      script.id = 'niva-structured-data';
+      script.setAttribute('type', 'application/ld+json');
+      script.textContent = structuredDataJson(origin);
+      if (!existingData) document.head.append(script);
+    } else {
+      existingData?.remove();
+    }
     if (canonical) canonical.href = url;
     const values = {
       description: page.description,

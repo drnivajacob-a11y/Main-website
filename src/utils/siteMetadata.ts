@@ -1,11 +1,13 @@
+import {structuredDataJson} from './structuredData';
+
 export const SITE_NAME = 'Dr. Niva Jacob';
 export const SOCIAL_IMAGE = '/images/dr-niva-social.jpg';
 export const SOCIAL_IMAGE_ALT = 'Dr. Niva Jacob — Psychiatrist, Sexologist and Therapist. Care that understands you.';
 
 export const PAGE_METADATA = {
   home: {
-    title: 'Dr. Niva Jacob | Psychiatrist, Sexologist & Therapist',
-    description: 'Online psychiatric consultations and therapy with Dr. Niva Jacob. Compassionate, evidence-based care for mental health, relationships and sexual wellbeing.',
+    title: 'Dr. Niva Jacob | Online Psychiatrist, Sexologist & Therapist',
+    description: 'Online psychiatric consultations, anxiety therapy, couple therapy and sexual health support with Dr. Niva Jacob. Consult online through Google Meet.',
     path: '/',
     private: false,
   },
@@ -85,12 +87,15 @@ export function withPageMetadata(html: string, page: MetadataPage, origin: strin
     meta('twitter:image', absolute(SOCIAL_IMAGE)),
     meta('twitter:image:alt', SOCIAL_IMAGE_ALT),
     meta('theme-color', '#FAF7F0'),
+    meta('author', SITE_NAME),
     '<link rel="icon" type="image/svg+xml" href="/favicon.svg">',
+    ...(page === 'home' ? [`<script id="niva-structured-data" type="application/ld+json">${structuredDataJson(origin)}</script>`] : []),
   ];
   return html
     .replace(/<meta\b[^>]*charset\s*=[^>]*>/gi, '')
     .replace(/<title\b[^>]*>[\s\S]*?<\/title>/gi, '')
-    .replace(/<meta\b[^>]*(?:name|property)\s*=\s*["'](?:description|robots|theme-color|og:[^"']*|twitter:[^"']*)["'][^>]*>/gi, '')
+    .replace(/<meta\b[^>]*(?:name|property)\s*=\s*["'](?:description|robots|author|theme-color|og:[^"']*|twitter:[^"']*)["'][^>]*>/gi, '')
+    .replace(/<script\b[^>]*id=["']niva-structured-data["'][^>]*>[\s\S]*?<\/script>/gi, '')
     .replace(/<link\b[^>]*rel\s*=\s*["'](?:canonical|icon)["'][^>]*>/gi, '')
     .replace(/<head\b[^>]*>/i, head => `${head}\n    <meta charset="UTF-8">\n    ${tags.join('\n    ')}`);
 }

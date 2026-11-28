@@ -37,24 +37,24 @@ export const PatientFooter: React.FC = () => {
             <p className="font-bold uppercase tracking-wider text-[#F1E3A6]">Practice</p>
             <ul className="space-y-2">
               <li>
-                <button onClick={() => scrollToSection('introduction')} className="hover:text-[#FAF7F0] transition-colors">
+                <a href="/#introduction" onClick={event => {if (event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return; event.preventDefault(); scrollToSection('introduction');}} className="hover:text-[#FAF7F0] transition-colors">
                   About Dr. Niva
-                </button>
+                </a>
               </li>
               <li>
-                <button onClick={() => scrollToSection('consultations')} className="hover:text-[#FAF7F0] transition-colors">
+                <a href="/#consultations" onClick={event => {if (event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return; event.preventDefault(); scrollToSection('consultations');}} className="hover:text-[#FAF7F0] transition-colors">
                   Consultations & Therapy
-                </button>
+                </a>
               </li>
               <li>
-                <button onClick={() => scrollToSection('areas-i-help-with')} className="hover:text-[#FAF7F0] transition-colors">
+                <a href="/#areas-i-help-with" onClick={event => {if (event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return; event.preventDefault(); scrollToSection('areas-i-help-with');}} className="hover:text-[#FAF7F0] transition-colors">
                   Areas I Help With
-                </button>
+                </a>
               </li>
               <li>
-                <button onClick={() => scrollToSection('the-curly-shrink')} className="hover:text-[#FAF7F0] transition-colors">
+                <a href="/#the-curly-shrink" onClick={event => {if (event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return; event.preventDefault(); scrollToSection('the-curly-shrink');}} className="hover:text-[#FAF7F0] transition-colors">
                   The Curly Shrink
-                </button>
+                </a>
               </li>
             </ul>
           </div>
@@ -64,9 +64,9 @@ export const PatientFooter: React.FC = () => {
             <p className="font-bold uppercase tracking-wider text-[#F1E3A6]">Helpful links</p>
             <ul className="space-y-2">
               <li>
-                <button onClick={() => scrollToSection('faq')} className="hover:text-[#FAF7F0] transition-colors">
+                <a href="/#faq" onClick={event => {if (event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return; event.preventDefault(); scrollToSection('faq');}} className="hover:text-[#FAF7F0] transition-colors">
                   Frequently Asked Questions
-                </button>
+                </a>
               </li>
               <li>
                 <a href="/privacy.html" className="hover:text-[#FAF7F0]">Privacy Policy</a>

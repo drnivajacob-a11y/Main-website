@@ -32,12 +32,13 @@ export default defineConfig(({mode}) => {
           const html = await readFile(filePath, 'utf8');
           await writeFile(filePath, withPageMetadata(html, page, origin, deploymentNoindex));
         }),
-        writeFile(path.join(outDir, 'robots.txt'), deploymentNoindex ? 'User-agent: *\nDisallow: /\n' : `User-agent: *\nAllow: /\nDisallow: /portal\n\nSitemap: ${origin}/sitemap.xml\n`),
+        writeFile(path.join(outDir, 'robots.txt'), deploymentNoindex ? 'User-agent: *\nDisallow: /\n' : `User-agent: *\nAllow: /\nDisallow: /portal\nDisallow: /api/\n\nSitemap: ${origin}/sitemap.xml\n`),
         writeFile(path.join(outDir, 'sitemap.xml'), `<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9"><url><loc>${origin}/</loc></url>${publicPages.map(([file]) => `<url><loc>${origin}/${file}</loc></url>`).join('')}</urlset>\n`),
       ]);
     },
   };
   return {
+    build: { manifest: true },
     plugins: [react(), tailwindcss(), metadata],
     resolve: {
       alias: {

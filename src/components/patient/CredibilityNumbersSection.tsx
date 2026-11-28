@@ -5,11 +5,11 @@ import { editorialEase, standardViewport } from '../../utils/motionVariants';
 
 // Slow gentle count-up hook (1.2–1.5s, non-jittery)
 const useSlowCountUp = (target: number, durationMs: number = 1400, trigger: boolean) => {
-  const [count, setCount] = useState(0);
+  const [count, setCount] = useState(target);
   const shouldReduceMotion = useReducedMotion();
 
   useEffect(() => {
-    if (!trigger) return;
+    if (!trigger) { setCount(0); return; }
     if (shouldReduceMotion) {
       setCount(target);
       return;

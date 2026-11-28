@@ -1,7 +1,7 @@
 import React, { useState } from 'react';
 import { useApp } from '../../context/AppContext';
 import { ArrowRight, Video, ArrowUpRight } from 'lucide-react';
-import { motion, AnimatePresence, useReducedMotion } from 'framer-motion';
+import { motion, useReducedMotion } from 'framer-motion';
 import { editorialEase, standardViewport } from '../../utils/motionVariants';
 import { SERVICES, THERAPY_INTRO } from '../../data/initialData';
 
@@ -50,7 +50,7 @@ export const ConsultationsSection: React.FC = () => {
           className="mb-20 sm:mb-24"
         >
           <div
-            className="group rounded-3xl bg-[#27201D] border border-[#FAF7F0]/15 shadow-xl hover:border-[#F1E3A6]/60 transition-all duration-300 p-6 sm:p-14 relative overflow-hidden"
+            id="service-consultation" className="group rounded-3xl bg-[#27201D] border border-[#FAF7F0]/15 shadow-xl hover:border-[#F1E3A6]/60 transition-all duration-300 p-6 sm:p-14 relative overflow-hidden"
           >
             {/* Top highlight bar */}
             <div className="absolute top-0 inset-x-0 h-1 bg-[#F1E3A6] opacity-0 group-hover:opacity-100 transition-opacity" />
@@ -116,6 +116,7 @@ export const ConsultationsSection: React.FC = () => {
               return (
                 <div
                   key={item.id}
+                  id={`service-${item.id}`}
                   className="py-6 sm:py-7 group transition-colors duration-200"
                 >
                   {/* Row Header */}
@@ -145,21 +146,19 @@ export const ConsultationsSection: React.FC = () => {
                   </div>
 
                   {/* Smooth description expansion on hover/tap with zero delay */}
-                  <AnimatePresence>
-                    {isOpen && (
-                      <motion.div
+                  <motion.div
                         key={`therapy-row-${item.id}`}
                         id={`therapy-details-${item.id}`}
                         role="region"
                         aria-labelledby={`therapy-title-${item.id}`}
-                        initial={{ opacity: 0, height: 0 }}
-                        animate={{ opacity: 1, height: 'auto' }}
-                        exit={{ opacity: 0, height: 0 }}
+                        aria-hidden={!isOpen}
+                        initial={false}
+                        animate={{ opacity: isOpen ? 1 : 0, height: isOpen ? 'auto' : 0 }}
                         transition={{ 
                           duration: shouldReduceMotion ? 0.01 : 0.24, 
                           ease: [0.16, 1, 0.3, 1] 
                         }}
-                        className="overflow-hidden"
+                        className="therapy-details overflow-hidden"
                       >
                         <div className="pt-4 pl-8 sm:pl-12 space-y-5">
                           <div className="space-y-4 text-sm sm:text-base text-[#FAF7F0]/75 font-sans-clean leading-relaxed font-light max-w-3xl">
@@ -168,6 +167,7 @@ export const ConsultationsSection: React.FC = () => {
 
                           <button
                             type="button"
+                            tabIndex={isOpen ? 0 : -1}
                             onClick={(e) => {
                               e.stopPropagation();
                               openBooking({ serviceId: item.id });
@@ -178,9 +178,7 @@ export const ConsultationsSection: React.FC = () => {
                             <ArrowRight className="w-3.5 h-3.5" />
                           </button>
                         </div>
-                      </motion.div>
-                    )}
-                  </AnimatePresence>
+                  </motion.div>
 
                 </div>
               );

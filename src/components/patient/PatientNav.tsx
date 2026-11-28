@@ -35,6 +35,12 @@ export const PatientNav: React.FC = () => {
     }
   };
 
+  const followSection = (event: React.MouseEvent<HTMLAnchorElement>, id: string) => {
+    if (event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+    event.preventDefault();
+    scrollToSection(id);
+  };
+
   const navigationText = scrolled ? 'text-[#332B27]' : 'text-[#FAF7F0]';
   const linkClass = `transition-colors cursor-pointer py-1 ${scrolled ? 'hover:text-[#332B27]' : 'hover:text-[#F1E3A6]'}`;
   const bookingColor = scrolled
@@ -74,33 +80,29 @@ export const PatientNav: React.FC = () => {
 
           {/* Desktop Navigation Links - Extremely Minimal */}
           <nav className={`hidden xl:flex items-center gap-7 text-[13px] font-sans-clean font-medium ${navigationText}`}>
-            <button
-              onClick={() => scrollToSection('consultations')}
+            <a href="/#consultations" onClick={event => followSection(event, 'consultations')}
               className={linkClass}
             >
               Consultations
-            </button>
+            </a>
 
-            <button
-              onClick={() => scrollToSection('areas-i-help-with')}
+            <a href="/#areas-i-help-with" onClick={event => followSection(event, 'areas-i-help-with')}
               className={linkClass}
             >
               Areas I Help With
-            </button>
+            </a>
 
-            <button
-              onClick={() => scrollToSection('the-curly-shrink')}
+            <a href="/#the-curly-shrink" onClick={event => followSection(event, 'the-curly-shrink')}
               className={linkClass}
             >
               The Curly Shrink
-            </button>
+            </a>
 
-            <button
-              onClick={() => scrollToSection('resources')}
+            <a href="/#faq" onClick={event => followSection(event, 'faq')}
               className={linkClass}
             >
               Resources
-            </button>
+            </a>
 
             {/* Primary CTA button */}
             <button
@@ -144,30 +146,26 @@ export const PatientNav: React.FC = () => {
               id="patient-mobile-menu"
               className="xl:hidden max-h-[calc(100dvh-150px)] overflow-y-auto mt-4 pt-4 border-t border-[#332B27]/10 space-y-3 bg-[#FAF7F0] rounded-2xl p-4 shadow-lg pointer-events-auto"
             >
-              <button
-                onClick={() => scrollToSection('consultations')}
+              <a href="/#consultations" onClick={event => followSection(event, 'consultations')}
                 className="block w-full text-left py-2 text-base font-editorial text-[#332B27]"
               >
                 Consultations
-              </button>
-              <button
-                onClick={() => scrollToSection('areas-i-help-with')}
+              </a>
+              <a href="/#areas-i-help-with" onClick={event => followSection(event, 'areas-i-help-with')}
                 className="block w-full text-left py-2 text-base font-editorial text-[#332B27]"
               >
                 Areas I Help With
-              </button>
-              <button
-                onClick={() => scrollToSection('the-curly-shrink')}
+              </a>
+              <a href="/#the-curly-shrink" onClick={event => followSection(event, 'the-curly-shrink')}
                 className="block w-full text-left py-2 text-base font-editorial text-[#332B27]"
               >
                 The Curly Shrink
-              </button>
-              <button
-                onClick={() => scrollToSection('resources')}
+              </a>
+              <a href="/#faq" onClick={event => followSection(event, 'faq')}
                 className="block w-full text-left py-2 text-base font-editorial text-[#332B27]"
               >
                 Resources
-              </button>
+              </a>
 
               <div className="pt-3 border-t border-[#332B27]/10 space-y-2">
                 <button

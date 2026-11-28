@@ -21,7 +21,7 @@ export interface ToastMessage {
 export type Permission = 'appointments' | 'availability' | 'records' | 'tasks';
 export interface Associate { id: string; name: string; email: string; pin: string; enabled: boolean; permissions: Permission[] }
 export interface PracticeTask { id: string; title: string; assigneeId: string; done: boolean }
-function readSaved<T>(key: string, fallback: T): T { try { return JSON.parse(localStorage.getItem(key) || 'null') ?? fallback; } catch { return fallback; } }
+function readSaved<T>(key: string, fallback: T): T { if (typeof window === 'undefined') return fallback; try { return JSON.parse(localStorage.getItem(key) || 'null') ?? fallback; } catch { return fallback; } }
 interface AppContextType {
   refreshPatientBooking: (id: string) => Promise<Appointment>;
   patientBookingId: string | null;
@@ -101,13 +101,13 @@ interface AppContextType {
 const AppContext = createContext<AppContextType | undefined>(undefined);
 
 export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
-  const [patientBookingId, setPatientBookingId] = useState<string | null>(() => Object.keys(savedAccess()).at(-1) || null);
+  const [patientBookingId, setPatientBookingId] = useState<string | null>(() => typeof window === 'undefined' ? null : Object.keys(savedAccess()).at(-1) || null);
   const clearPatientBooking = () => setPatientBookingId(null);
   const [appointments, setAppointments] = useState<Appointment[]>([]);
   const [blockedSlots, setBlockedSlots] = useState<BlockedSlot[]>(() => readSaved('niva_blocks', INITIAL_BLOCKED_SLOTS));
   const [weeklyAvailability, setWeeklyAvailability] = useState<DayAvailability[]>(() => readSaved('niva_hours', INITIAL_WEEKLY_AVAILABILITY));
   
-  const [staffId, setStaffId] = useState(() => sessionStorage.getItem('niva_staff') || 'doctor');
+  const [staffId, setStaffId] = useState(() => typeof window === 'undefined' ? 'doctor' : sessionStorage.getItem('niva_staff') || 'doctor');
   const [associates, saveAssociates] = useState<Associate[]>(() => readSaved('niva_associates', []));
   const [tasks, saveTasks] = useState<PracticeTask[]>(() => readSaved('niva_tasks', []));
   const [timeOff, saveTimeOff] = useState<{id: string; start: string; end: string; reason: string}[]>(() => readSaved('niva_leave', []));
@@ -206,7 +206,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   };
 
   const [activeView, setActiveViewState] = useState<AppView>(() =>
-    resolveAppView(window.location.pathname, window.location.hash, false),
+    typeof window === 'undefined' ? 'patient-home' : resolveAppView(window.location.pathname, window.location.hash, false),
   );
 
   const setActiveView = (view: AppView) => {
