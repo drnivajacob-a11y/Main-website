@@ -6,7 +6,7 @@ The visible website wording remains the source of truth. The service names, desc
 
 `npm run build` generates the public page metadata, then prerenders the existing React homepage into `dist/index.html`. The browser hydrates this public snapshot; booking and portal views mount separately. The render runs without browser storage or API requests. Never add authenticated or patient-specific content to this build step.
 
-All seven service descriptions remain in the initial HTML, with the existing expandable interface. Service fragments have stable IDs. Navigation and footer section links use ordinary anchors. The public sitemap contains real public pages, rather than separate URLs for hash fragments. The portal remains noindex, and robots.txt excludes portal and API paths.
+All seven service descriptions remain in the initial HTML, with the existing expandable interface. Service fragments have stable IDs. Navigation and footer section links use ordinary anchors. The public sitemap contains real public pages, rather than separate URLs for hash fragments. The portal remains noindex, and robots.txt excludes portal and API paths, with an explicit exception for the public event feed needed to render an enabled event on the homepage.
 
 `SITE_URL` should be `https://drnivajacob.com`. Canonical, social-sharing and structured-data URLs all use this configured origin. Preview deployments remain noindex.
 
