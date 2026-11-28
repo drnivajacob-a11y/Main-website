@@ -40,11 +40,6 @@ export const PatientFooter: React.FC = () => {
                 </a>
               </li>
               <li>
-                <a href="/#areas-i-help-with" className="hover:text-[#FAF7F0] transition-colors">
-                  Areas I Help With
-                </a>
-              </li>
-              <li>
                 <a href="/#the-curly-shrink" className="hover:text-[#FAF7F0] transition-colors">
                   The Curly Shrink
                 </a>

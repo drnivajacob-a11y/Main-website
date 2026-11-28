@@ -71,11 +71,6 @@ export const PatientNav: React.FC = () => {
               Consultations
             </a>
 
-            <a href="/#areas-i-help-with" onClick={() => setMobileMenuOpen(false)}
-              className={linkClass}
-            >
-              Areas I Help With
-            </a>
 
             <a href="/#the-curly-shrink" onClick={() => setMobileMenuOpen(false)}
               className={linkClass}
@@ -135,11 +130,6 @@ export const PatientNav: React.FC = () => {
                 className="block w-full text-left py-2 text-base font-editorial text-[#332B27]"
               >
                 Consultations
-              </a>
-              <a href="/#areas-i-help-with" onClick={() => setMobileMenuOpen(false)}
-                className="block w-full text-left py-2 text-base font-editorial text-[#332B27]"
-              >
-                Areas I Help With
               </a>
               <a href="/#the-curly-shrink" onClick={() => setMobileMenuOpen(false)}
                 className="block w-full text-left py-2 text-base font-editorial text-[#332B27]"

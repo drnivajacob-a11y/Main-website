@@ -3,7 +3,6 @@ import { EventsCommunitySection } from './EventsCommunitySection';
 import { PatientNav } from './PatientNav';
 import { HeroSection } from './HeroSection';
 import { IntroductionSection } from './IntroductionSection';
-import { ExpertiseSection } from './ExpertiseSection';
 import { ConsultationsSection } from './ConsultationsSection';
 import { TheCurlyShrinkSection } from './TheCurlyShrinkSection';
 import { CredibilityNumbersSection } from './CredibilityNumbersSection';
@@ -23,7 +22,6 @@ export const PatientHome: React.FC = () => {
       <main className="flex-1 pb-[calc(88px+env(safe-area-inset-bottom))] md:pb-0">
         <HeroSection />
         <IntroductionSection />
-        <ExpertiseSection />
         <EventsCommunitySection />
         <ConsultationsSection />
         <TheCurlyShrinkSection />
