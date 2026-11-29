@@ -944,3 +944,11 @@
 
 /* Keep deep links to the existing services clear of the fixed navigation. */
 [id^="service-"] { scroll-margin-top: 110px; }
+
+/* Manual payment verification stays within the existing appointment workflow. */
+.payment-review-panel { display: grid; gap: 1rem; padding-top: 1rem; border-top: 1px solid #332b2714; }
+.payment-review-panel > button { justify-self: start; }
+.payment-verification-form { display: grid; gap: .8rem; padding: 1rem; border: 1px solid #b8955238; border-radius: 16px; background: #faf7f0; }
+.payment-verification-form .check-label { align-items: flex-start; }
+.approved-payment-next { display: grid; gap: .6rem; margin-top: 1rem; font-size: .875rem; line-height: 1.65; }
+.approved-payment-next a { width: fit-content; color: #6b5737; text-underline-offset: 4px; text-decoration: underline; }

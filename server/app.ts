@@ -1,3 +1,4 @@
+import { PRACTICE_EMAIL, paymentApprovalEmail, practiceUpdate, appointmentConfirmationEmail } from './appointmentEmails';
 import { calendarSlotStarts, calendarSlotMatches, isCalendarAvailability } from './calendarSlots';
 import { apiFirewall } from "./firewall";
 import {
@@ -78,20 +79,6 @@ export async function createApp(
     "Set ADMIN_PASSWORD to at least 10 characters in production.",
   );
   await store.ready;
-  // Upgrade future approvals from the former payment-gated flow once.
-  await store.transaction(async () => {
-    const migrated = await store.db.prepare("SELECT value FROM settings WHERE key=?").get("approval_meet_v1");
-    if (migrated) return;
-    for (const booking of await store.list()) {
-      if (booking.status === "confirmed" && booking.calendarStatus === "waiting_payment" && booking.startMs > Date.now()) {
-        if (booking.paymentStatus !== "paid") booking.paymentStatus = "not_required";
-        booking.calendarStatus = "queued";
-        await store.put(booking);
-        await store.job("calendar_booking", booking.id, {});
-      }
-    }
-    await store.setSetting("approval_meet_v1", true);
-  });
   const app = express();
   app.use(apiFirewall(config.gatewaySecret, config.production));
   app.disable("x-powered-by");
@@ -212,9 +199,9 @@ export async function createApp(
               (r) => r.orderId === payment.order_id,
             );
         requireValue(booking || registration, 404, "Unknown order.");
+        if (booking) throw new AppError(410, "Appointment payments must be verified by the practice dashboard.");
         const verified = await providers.getPayment(payment.id);
-        if (booking) await completePayment(booking.id, verified);
-        else await completeEventPayment(store, registration!.id, verified);
+        await completeEventPayment(store, registration!.id, verified);
       }
       res.json({ received: true });
     }),
@@ -527,7 +514,8 @@ export async function createApp(
         bookingPolicyVersion: BOOKING_POLICY_VERSION,
         bookingPolicyAcceptedAt: new Date().toISOString(),
         status: "pending",
-        paymentStatus: "not_required",
+        paymentStatus: "pending",
+        manualPaymentRequired: true,
         clinicId: "online",
         patientType: "new-patient",
         createdAt: new Date().toISOString(),
@@ -562,6 +550,7 @@ export async function createApp(
           .prepare("INSERT INTO idempotency VALUES(?,?,?)")
           .run(key!, inputHash, store.encode(response));
         await store.audit(booking.id, "request_created");
+        await store.job("practice_email", booking.id, { update: "New appointment request awaiting review." }, `practice_requested:${booking.id}`);
         return response;
       });
       res.status(201).json(response);
@@ -591,7 +580,10 @@ export async function createApp(
                 current.calendarStatus="conflict";delete current.meetingUrl;
               }
             }
-            if(JSON.stringify(current)!==JSON.stringify(booking))await store.put(current);
+            if(JSON.stringify(current)!==JSON.stringify(booking)) {
+              await store.put(current);
+              await store.job("practice_email", current.id, { update: current.status === "cancelled" ? "Google Calendar appointment cancelled." : "Google Calendar appointment details changed." }, `practice_calendar_changed:${current.id}:${hash(JSON.stringify([current.date,current.time,current.durationMin,current.meetingUrl,current.status])).slice(0,24)}`);
+            }
             booking=current;
           });
         }
@@ -731,11 +723,10 @@ export async function createApp(
         "Choose approve or decline.",
       );
       const id = String(req.params.id);
-      const token = secret();
       await store.transaction(async () => {
         const b = await store.get(id);
         requireValue(b, 404, "Request not found.");
-        const status = decision === "approve" ? "confirmed" : "rejected";
+        const status = decision === "approve" ? "approved" : "rejected";
         if (b!.status === status) return;
         requireValue(
           b!.status === "pending",
@@ -749,18 +740,46 @@ export async function createApp(
         );
         b!.status = status;
         if (decision === "approve") {
-          if (b!.paymentStatus !== "paid") b!.paymentStatus = "not_required";
-          b!.calendarStatus = "queued";
+          b!.manualPaymentRequired = true;
+          b!.paymentStatus = "pending";
+          b!.calendarStatus = "waiting_payment";
+          delete b!.meetingUrl;
         }
         await store.put(b!);
         await store.audit(id, decision);
         if (decision === "approve") {
-          await store.db
-            .prepare("INSERT INTO access_grants VALUES(?,?,?)")
-            .run(hash(token), id, Date.now() + 30 * 86400000);
-          await store.job("approval_email", id, { token });
-          await store.job("calendar_booking", id, {});
-        } else await store.job("decline_email", id, {});
+          await store.job("approval_email", id, {});
+          await store.job("practice_email", id, { update: "Request approved. Payment details are queued for the client. Verify the received payment in the dashboard before confirming the appointment." }, `practice_approved:${id}`);
+        } else {
+          await store.job("decline_email", id, {});
+          await store.job("practice_email", id, { update: "Appointment request declined." }, `practice_declined:${id}`);
+        }
+      });
+      res.json({ appointment: publicBooking((await store.get(id))!) });
+    }),
+  );
+  app.post(
+    "/api/admin/appointments/:id/confirm-payment",
+    admin,
+    asyncRoute(async (req, res) => {
+      requireValue(req.body.paymentVerified === true, 400, "Verify receipt of the full payment before confirming.");
+      const id = String(req.params.id);
+      await store.transaction(async () => {
+        const booking = await store.get(id);
+        requireValue(booking, 404, "Request not found.");
+        if (booking!.status === "confirmed" && booking!.paymentStatus === "paid" && booking!.paymentVerifiedAt) return;
+        requireValue(booking!.status === "approved" && booking!.calendarStatus === "waiting_payment", 409, "Approve the request before verifying payment.");
+        requireValue(booking!.startMs > Date.now(), 409, "The appointment time has passed. Arrange another time before confirming payment.");
+        booking!.status = "confirmed";
+        booking!.paymentStatus = "paid";
+        booking!.manualPaymentRequired = true;
+        booking!.paymentVerifiedAt = new Date().toISOString();
+        booking!.calendarStatus = "queued";
+        await store.put(booking!);
+        await store.audit(id, "manual_payment_verified");
+        await store.job("calendar_booking", id, {});
+        await store.db.prepare("UPDATE jobs SET status='pending',next_run=0,last_error=NULL WHERE kind='calendar_booking' AND booking_id=? AND status IN ('blocked','failed')").run(id);
+        await store.job("practice_email", id, { update: "Payment verified by the admin. Calendar confirmation and the Google Meet link are being prepared." }, `practice_payment_verified:${id}`);
       });
       res.json({ appointment: publicBooking((await store.get(id))!) });
     }),
@@ -1058,60 +1077,14 @@ export async function createApp(
     "/api/appointments/:id/payment/order",
     asyncRoute(async (req, res) => {
       await patient(req);
-      throw new AppError(410, "Online payment is no longer required for appointments.");
+      throw new AppError(410, "Pay using the bank or UPI details in your approval email. The practice verifies payment manually.");
     }),
   );
-  async function completePayment(id: string, payment: any) {
-    await store.transaction(async () => {
-      const b = (await store.get(id))!;
-      requireValue(
-        b.orderId === payment.order_id &&
-          payment.status === "captured" &&
-          payment.amount === b.fee * 100 &&
-          payment.currency === "INR",
-        400,
-        "Payment has not been captured for the expected amount.",
-      );
-      if (b.paymentStatus === "paid") {
-        requireValue(
-          b.paymentId === payment.id,
-          409,
-          "A different payment already exists.",
-        );
-        return;
-      }
-      requireValue(
-        b.status === "confirmed",
-        409,
-        "Appointment is not approved.",
-      );
-      b.paymentStatus = "paid";
-      b.paymentId = payment.id;
-      b.calendarStatus = "queued";
-      await store.put(b);
-      await store.job("calendar_booking", id, {});
-      await store.audit(id, "payment_captured");
-    });
-  }
   app.post(
     "/api/appointments/:id/payment/verify",
-    asyncRoute(async (req, res) => {
-      const b = await patient(req);
-      const { paymentId, signature } = req.body;
-      requireValue(
-        config.razorpaySecret &&
-          b.orderId &&
-          safeId(paymentId) &&
-          validHmac(
-            `${b.orderId}|${paymentId}`,
-            signature,
-            config.razorpaySecret,
-          ),
-        400,
-        "Invalid payment verification.",
-      );
-      await completePayment(b.id, await providers.getPayment(paymentId));
-      res.json({ appointment: publicBooking((await store.get(b.id))!) });
+    asyncRoute(async (req) => {
+      await patient(req);
+      throw new AppError(410, "Payment receipt must be verified by the practice dashboard.");
     }),
   );
   app.use(
@@ -1157,16 +1130,19 @@ export async function createApp(
             409,
             "Admin approval is required before calendar confirmation.",
           );
+          requireValue(!b!.manualPaymentRequired || (b!.paymentStatus === "paid" && !!b!.paymentVerifiedAt), 409, "Admin payment verification is required before calendar confirmation.");
           requireValue(b!.startMs > Date.now(), 409, "The appointment time has passed. Staff review is required before calendar confirmation.");
           const event = await providers.syncBooking(b!);
           requireValue(event.hangoutLink && /^https:\/\/meet\.google\.com\//.test(event.hangoutLink), 502, "Google Meet link is still being generated. Calendar synchronization will retry.");
           await store.transaction(async () => {
             const fresh = (await store.get(job.bookingId))!;
+            requireValue(fresh.status === "confirmed" && (!fresh.manualPaymentRequired || (fresh.paymentStatus === "paid" && !!fresh.paymentVerifiedAt)), 409, "Appointment is no longer eligible for confirmation.");
             fresh.calendarEventId = event.id;
             fresh.calendarStatus = "synced";
             fresh.meetingUrl = event.hangoutLink;
             await store.put(fresh);
             await store.job("confirmation_email", fresh.id, {});
+            await store.job("practice_email", fresh.id, { update: "Appointment confirmed in Google Calendar. The Google Meet link is ready and the client confirmation email is queued." }, `practice_confirmed:${fresh.id}`);
           });
         } else if (job.kind === "block_sync" || job.kind === "block_delete") {
           await store.transaction(async () => {
@@ -1214,16 +1190,25 @@ export async function createApp(
             }
             subject = "Your appointment verification code";
             text = `Your code is ${payload.code}. It expires in 10 minutes. If you did not request it, ignore this email.`;
+          } else if (job.kind === "practice_email") {
+            requireValue(b, 404, "Appointment not found.");
+            to = PRACTICE_EMAIL;
+            subject = `Appointment update · ${b!.referenceNo}`;
+            text = practiceUpdate(b!, payload.update, config.appUrl);
           } else if (job.kind === "approval_email") {
-            subject = "Your appointment request is approved";
-            text = `Your appointment request has been approved. Your Google Meet link will appear at your private appointment link once calendar setup is complete:\n${config.appUrl.replace(/\/$/, "")}/#booking?appointment=${b!.id}&token=${payload.token}\nNo online payment is required. We will email your meeting link once the appointment is confirmed in Google Calendar.`;
+            if (!b || b.status !== "approved" || b.paymentStatus !== "pending") { await store.finishJob(job, "done"); continue; }
+            requireValue(b.startMs > Date.now(), 409, "The approved appointment time has passed. Review before requesting payment.");
+            subject = "Your appointment request is approved — payment details";
+            text = paymentApprovalEmail(b);
           } else if (job.kind === "decline_email") {
             subject = "Update on your appointment request";
             text =
               "Your requested appointment time was not approved. Please contact the practice or request another time.";
           } else if (job.kind === "confirmation_email") {
+            requireValue(b?.status === "confirmed" && b.calendarStatus === "synced" && b.meetingUrl?.startsWith("https://meet.google.com/"), 409, "Calendar confirmation and a Google Meet link are required before sending confirmation.");
+            requireValue(!b!.manualPaymentRequired || (b!.paymentStatus === "paid" && !!b!.paymentVerifiedAt), 409, "Payment verification is required before sending confirmation.");
             subject = "Your appointment is confirmed";
-            text = `Your appointment is confirmed for ${b!.date} at ${b!.time} IST.${b!.meetingUrl ? "\nJoin: " + b!.meetingUrl : ""}`;
+            text = appointmentConfirmationEmail(b!);
           } else throw new AppError(400, "Unknown job.");
           await providers.sendMail(to, subject, text, "niva-job-" + job.id);
         }
@@ -1239,11 +1224,18 @@ export async function createApp(
             ? e.message
             : "Provider temporarily unavailable.",
         );
+        if (job.kind !== "practice_email" && job.kind !== "lookup_email" && (blocked || job.attempts >= 7)) {
+          const booking = await store.get(job.bookingId);
+          if (booking) await store.job("practice_email", booking.id, { update: `Delivery needs attention: ${job.kind.replaceAll("_", " ")}. Check Connected services and pending jobs in the dashboard.` }, `practice_delivery_issue:${job.id}`);
+        }
         if (e.status === 409 && job.kind === "calendar_booking") {
           await store.transaction(async () => {
             const b = (await store.get(job.bookingId))!;
+            if (!b || b.status !== "confirmed" || (b.manualPaymentRequired && (b.paymentStatus !== "paid" || !b.paymentVerifiedAt))) return;
             b.calendarStatus = "conflict";
+            delete b.meetingUrl;
             await store.put(b);
+            await store.job("practice_email", b.id, { update: "Calendar confirmation needs attention. The requested time conflicts with Google Calendar or is no longer eligible. No appointment confirmation or Meet link has been sent." }, `practice_calendar_conflict:${b.id}`);
           });
         }
       }

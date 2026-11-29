@@ -69,7 +69,7 @@ export interface Clinic {
   image?: string;
 }
 
-export type AppointmentStatus = 'pending' | 'rejected' | 'upcoming' | 'completed' | 'confirmed' | 'blocked' | 'cancelled';
+export type AppointmentStatus = 'pending' | 'approved' | 'rejected' | 'upcoming' | 'completed' | 'confirmed' | 'blocked' | 'cancelled';
 
 export interface ClinicalConsultationNote {
   id: string;
@@ -124,6 +124,7 @@ export interface Appointment {
   durationMin: number;
   status: AppointmentStatus;
   paymentStatus?: 'not_required' | 'pending' | 'paid';
+  paymentVerifiedAt?: string;
   calendarStatus?: 'waiting_approval' | 'waiting_payment' | 'queued' | 'synced' | 'conflict';
   fee: number;
   meetingUrl?: string;

@@ -85,7 +85,8 @@ interface AppContextType {
   // Core Domain Operations
   bookAppointment: (payload: Omit<Appointment, 'id' | 'referenceNo' | 'createdAt' | 'status'>) => Promise<Appointment>;
   rescheduleAppointment: (appointmentId: string, newDate: string, newTime: string) => void;
-  updateAppointmentStatus: (appointmentId: string, newStatus: AppointmentStatus) => void;
+  updateAppointmentStatus: (appointmentId: string, newStatus: AppointmentStatus) => Promise<void>;
+  confirmAppointmentPayment: (appointmentId: string) => Promise<void>;
   blockSlot: (date: string, time: string, clinicId?: string, reason?: string) => void;
   unblockSlot: (date: string, time: string) => void;
   toggleBlockSlot: (date: string, time: string, clinicId?: string, reason?: string) => void;
@@ -344,13 +345,18 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     });
   };
 
-  const updateAppointmentStatus = (appointmentId:string,newStatus:AppointmentStatus) => {
-    if(!can('appointments'))return;
-    if(!['confirmed','rejected'].includes(newStatus)){addToast({title:'Unsupported action',message:'Only approval and decline are available here.',type:'alert'});return;}
-    void api<{appointment:Appointment}>(`/admin/appointments/${appointmentId}/decision`,{method:'POST',body:JSON.stringify({decision:newStatus==='confirmed'?'approve':'decline'})}).then(data=>{
-      setAppointments(prev=>prev.map(a=>a.id===appointmentId?data.appointment:a));
-      addToast({title:'Request reviewed',message:newStatus==='confirmed'?'Approval saved. The approval email is queued.':'Request declined.',type:'success'});
-    }).catch(error=>addToast({title:'Unable to review request',message:error.message,type:'alert'}));
+  const updateAppointmentStatus = async (appointmentId:string,newStatus:AppointmentStatus) => {
+    if(!can('appointments'))throw new Error('Appointment access is restricted.');
+    if(!['approved','rejected'].includes(newStatus))throw new Error('Only approval and decline are available here.');
+    const data=await api<{appointment:Appointment}>(`/admin/appointments/${appointmentId}/decision`,{method:'POST',body:JSON.stringify({decision:newStatus==='approved'?'approve':'decline'})});
+    setAppointments(prev=>prev.map(a=>a.id===appointmentId?data.appointment:a));
+    addToast({title:'Request reviewed',message:newStatus==='approved'?'Approval saved. Payment details are queued by email.':'Request declined.',type:'success'});
+  };
+  const confirmAppointmentPayment = async (appointmentId:string) => {
+    if(!can('appointments'))throw new Error('Appointment access is restricted.');
+    const data=await api<{appointment:Appointment}>(`/admin/appointments/${appointmentId}/confirm-payment`,{method:'POST',body:JSON.stringify({paymentVerified:true})});
+    setAppointments(prev=>prev.map(a=>a.id===appointmentId?data.appointment:a));
+    addToast({title:'Payment verified',message:'Calendar confirmation and the Google Meet email are queued.',type:'success'});
   };
 
   const blockSlot = (date: string, time: string, clinicId: string = 'hsr', reason: string = 'Clinical consultation block') => {
@@ -503,6 +509,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         bookAppointment,
         rescheduleAppointment,
         updateAppointmentStatus,
+        confirmAppointmentPayment,
         blockSlot,
         unblockSlot,
         toggleBlockSlot,

@@ -8,7 +8,7 @@ import {api, savedAccess, loadBooking, rememberAccess} from '../../utils/api';
 type Details={name:string;email:string;phone:string;country:CountryCode;national:string};
 const initialDetails:Details={name:'',email:'',phone:'',country:'IN',national:''};
 const newest=(items:Appointment[])=>items.sort((a,b)=>b.createdAt.localeCompare(a.createdAt));
-const statusLabel=(appointment:Appointment)=>({pending:'Awaiting review',confirmed:appointment.calendarStatus==='synced'?'Confirmed':'Approved',upcoming:'Confirmed',rejected:'Declined',cancelled:'Cancelled',completed:'Completed',blocked:'Unavailable'}[appointment.status]);
+const statusLabel=(appointment:Appointment)=>({pending:'Awaiting review',approved:'Awaiting payment verification',confirmed:appointment.calendarStatus==='synced'?'Confirmed':'Approved',upcoming:'Confirmed',rejected:'Declined',cancelled:'Cancelled',completed:'Completed',blocked:'Unavailable'}[appointment.status]);
 
 export function AppointmentStatusLookup({onFound,onBack}:{onFound:(appointment:Appointment)=>void;onBack:()=>void}) {
   const [error,setError]=useState('');

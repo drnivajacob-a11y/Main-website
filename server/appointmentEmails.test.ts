@@ -1,0 +1,27 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { SERVICES } from '../src/data/initialData';
+import { paymentApprovalEmail, practiceUpdate, appointmentConfirmationEmail } from './appointmentEmails';
+import type { Booking } from './store';
+const base: Booking={id:'test',accessHash:'private',startMs:1,endMs:2,referenceNo:'APT-TEST',patientName:'Sample Client',patientEmail:'sample@example.com',patientPhone:'+919876543210',serviceId:'consultation',consultingFor:'Consultation',durationMin:20,fee:1500,date:'2027-01-04',time:'12:00',status:'approved',paymentStatus:'pending',calendarStatus:'waiting_payment',clinicId:'online',createdAt:'2026-11-29',reason:'PRIVATE REASON'};
+test('payment email retains the supplied bank, UPI and WhatsApp copy and uses the stored service fee',()=>{
+ for(const service of SERVICES){
+  const body=paymentApprovalEmail({...base,serviceId:service.id,consultingFor:service.name,fee:service.fee,durationMin:service.durationMin});
+  assert.match(body,/Dear Sample Client,/);
+  assert.ok(body.includes(`₹${service.fee.toLocaleString('en-IN')} for a ${service.durationMin}-minute`));
+  for(const value of ['NIVA JACOB','State Bank of India (SBI)','20176888381','SBIN0008643','Mattancherry','notestoself2020forinsta@oksbi','+91 77365 08553'])assert.ok(body.includes(value));
+  assert.ok(body.includes('reserved only upon payment confirmation'));
+  assert.ok(!body.includes('PRIVATE REASON'));
+  assert.ok(!body.includes('meet.google.com/'));
+ }
+});
+test('practice updates and confirmation emails exclude intake notes and access credentials',()=>{
+ const practice=practiceUpdate(base,'Request received','https://drnivajacob.com/');
+ assert.match(practice,/https:\/\/drnivajacob.com\/portal/);
+ assert.match(practice,/sample@example.com/);
+ const confirmed=appointmentConfirmationEmail({...base,status:'confirmed',paymentStatus:'paid',meetingUrl:'https://meet.google.com/test'});
+ assert.match(confirmed,/Your payment has been verified/);
+ assert.match(confirmed,/https:\/\/meet.google.com\/test/);
+ assert.ok(!practice.includes('PRIVATE REASON'));assert.ok(!confirmed.includes('PRIVATE REASON'));
+ assert.ok(!practice.includes('accessHash'));
+});

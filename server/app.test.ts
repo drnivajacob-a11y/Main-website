@@ -169,7 +169,7 @@ test("server prices bookings, prevents overlap and requires a private patient cr
     assert.equal(first.value.appointment.fee, 1500);
     assert.equal(first.value.appointment.durationMin, 20);
     assert.equal(first.value.appointment.status, "pending");
-    assert.equal(first.value.appointment.paymentStatus, "not_required");
+    assert.equal(first.value.appointment.paymentStatus, "pending");
     assert.equal(first.value.appointment.accessHash, undefined);
     assert.equal((await f.book()).status, 409);
     assert.equal(
@@ -268,26 +268,53 @@ test("booking retries are idempotent and concurrent requests cannot share a slot
     await f.close();
   }
 });
-test("approval queues one calendar event and sends a Meet link without payment", async () => {
+test("approval sends payment details; only admin-verified payment creates Meet and confirms", async () => {
   const f = await fixture({ calendar: true, payments: false });
   try {
     const b = await f.book(), id = b.value.appointment.id;
-    assert.equal(b.value.appointment.paymentStatus, "not_required");
-    assert.equal(b.value.appointment.calendarStatus, "waiting_approval");
+    assert.equal(b.value.appointment.paymentStatus, "pending");
     await f.runJobs();
     assert.equal(f.syncCount(), 0);
+    assert.equal(f.sent.length,1);
+    assert.equal(f.sent[0][0],"drnivajacob@gmail.com");
+    assert.match(f.sent[0][2],/New appointment request awaiting review/);
     await f.login();
     for (let i=0;i<2;i++) assert.equal((await f.request(`/admin/appointments/${id}/decision`, "POST", {decision:"approve"})).status,200);
     await f.runJobs(); await f.runJobs();
-    const booking = (await f.store.get(id))!;
-    assert.equal(booking.calendarStatus, "synced");
-    assert.equal(booking.paymentStatus, "not_required");
-    assert.equal(booking.meetingUrl, "https://meet.google.com/test");
-    assert.equal(f.syncCount(), 1);
+    let booking = (await f.store.get(id))!;
+    assert.equal(booking.status,"approved");
+    assert.equal(booking.calendarStatus,"waiting_payment");
+    assert.equal(booking.meetingUrl,undefined);
+    assert.equal(f.syncCount(),0);
+    const paymentEmails=f.sent.filter(m=>m[0]===payload().patientEmail && m[1].includes("payment details"));
+    assert.equal(paymentEmails.length,1);
+    assert.match(paymentEmails[0][2],/₹1,500 for a 20-minute consultation/);
+    assert.match(paymentEmails[0][2],/Account Number: 20176888381/);
+    assert.match(paymentEmails[0][2],/UPI ID: notestoself2020forinsta@oksbi/);
+    assert.match(paymentEmails[0][2],/\+91 77365 08553/);
+    assert.equal(f.sent.filter(m=>m[1]==="Your appointment is confirmed").length,0);
+    assert.equal((await f.book()).status,409);
+    assert.equal((await f.request(`/admin/appointments/${id}/confirm-payment`,"POST",{})).status,400);
+    const confirmed=await Promise.all([1,2].map(()=>f.request(`/admin/appointments/${id}/confirm-payment`,"POST",{paymentVerified:true,fee:1})));
+    assert.deepEqual(confirmed.map(result=>result.status),[200,200]);
+    await f.runJobs();await f.runJobs();
+    booking=(await f.store.get(id))!;
+    assert.equal(booking.calendarStatus,"synced");
+    assert.equal(booking.paymentStatus,"paid");
+    assert.equal(booking.fee,1500);
+    assert.ok(booking.paymentVerifiedAt);
+    assert.equal(booking.meetingUrl,"https://meet.google.com/test");
+    assert.equal(f.syncCount(),1);
     assert.equal(f.sent.filter(m=>m[1]==="Your appointment is confirmed").length,1);
-    assert.match(f.sent.find(m=>m[1]==="Your appointment is confirmed")[2], /https:\/\/meet.google.com\/test/);
-    assert.ok(f.sent.every(m=>!m[2].includes("Continue to payment")));
+    assert.match(f.sent.find(m=>m[1]==="Your appointment is confirmed")[2],/https:\/\/meet.google.com\/test/);
+    const adminUpdates=f.sent.filter(m=>m[0]==="drnivajacob@gmail.com");
+    assert.equal(adminUpdates.length,4);
+    assert.ok(adminUpdates.some(m=>m[2].includes("Request approved")));
+    assert.ok(adminUpdates.some(m=>m[2].includes("Payment verified by the admin")));
+    assert.ok(adminUpdates.some(m=>m[2].includes("Appointment confirmed in Google Calendar")));
+    assert.equal((await f.store.db.prepare("SELECT COUNT(*) AS count FROM audit WHERE action='manual_payment_verified'").get())!.count,1);
     assert.equal((await f.request(`/appointments/${id}/payment/order`,"POST",{},f.auth(b))).status,410);
+    assert.equal((await f.request(`/appointments/${id}/payment/verify`,"POST",{},f.auth(b))).status,410);
     assert.equal((await f.request(`/admin/appointments/${id}/decision`,"POST",{decision:"decline"})).status,409);
   } finally { await f.close(); }
 });
@@ -297,6 +324,7 @@ test("missing calendar credentials keep approved sync jobs blocked and retryable
     const b=await f.book(), id=b.value.appointment.id;
     await f.login();
     await f.request(`/admin/appointments/${id}/decision`,"POST",{decision:"approve"});
+    assert.equal((await f.request(`/admin/appointments/${id}/confirm-payment`,"POST",{paymentVerified:true})).status,200);
     await f.runJobs();
     assert.equal((await f.store.get(id))!.calendarStatus,"queued");
     assert.equal((await f.store.db.prepare("SELECT status FROM jobs WHERE kind='calendar_booking'").get())!.status,"blocked");
@@ -328,6 +356,7 @@ test("calendar confirmation waits for an asynchronously generated Meet link", as
     const b=await f.book(),id=b.value.appointment.id;
     await f.login();
     await f.request(`/admin/appointments/${id}/decision`,"POST",{decision:"approve"});
+    assert.equal((await f.request(`/admin/appointments/${id}/confirm-payment`,"POST",{paymentVerified:true})).status,200);
     await f.runJobs();
     assert.equal((await f.store.get(id))!.calendarStatus,"queued");
     assert.equal(f.sent.filter(m=>m[1]==="Your appointment is confirmed").length,0);
@@ -345,6 +374,7 @@ test("calendar conflicts never send a confirmation or expose a Meet link", async
     const b=await f.book(),id=b.value.appointment.id;
     await f.login();
     await f.request(`/admin/appointments/${id}/decision`,"POST",{decision:"approve"});
+    assert.equal((await f.request(`/admin/appointments/${id}/confirm-payment`,"POST",{paymentVerified:true})).status,200);
     await f.runJobs();
     const booking=(await f.store.get(id))!;
     assert.equal(booking.calendarStatus,"conflict");
@@ -352,21 +382,18 @@ test("calendar conflicts never send a confirmation or expose a Meet link", async
     assert.equal(f.sent.filter(m=>m[1]==="Your appointment is confirmed").length,0);
   } finally { await f.close(); }
 });
-test("legacy future approvals move from payment waiting to Meet generation once", async () => {
+test("startup never upgrades an unpaid legacy approval to automatic Meet confirmation", async () => {
   const f=await fixture({calendar:true});
   try {
     const b=await f.book(),id=b.value.appointment.id;
     const booking=(await f.store.get(id))!;
-    booking.status="confirmed"; booking.paymentStatus="pending"; booking.calendarStatus="waiting_payment";
+    booking.status="approved";booking.paymentStatus="pending";booking.calendarStatus="waiting_payment";
     await f.store.put(booking);
-    await f.store.db.prepare("DELETE FROM settings WHERE key=?").run("approval_meet_v1");
-    await createApp(config,f.store,f.providers);
-    await createApp(config,f.store,f.providers);
-    assert.equal((await f.store.get(id))!.calendarStatus,"queued");
-    assert.equal((await f.store.get(id))!.paymentStatus,"not_required");
-    await f.runJobs();
-    assert.equal(f.syncCount(),1);
-  } finally { await f.close(); }
+    await createApp(config,f.store,f.providers);await createApp(config,f.store,f.providers);
+    assert.equal((await f.store.get(id))!.calendarStatus,"waiting_payment");
+    assert.equal((await f.store.get(id))!.paymentStatus,"pending");
+    await f.runJobs();assert.equal(f.syncCount(),0);
+  } finally {await f.close();}
 });
 test("email verification is required to recover a booking on another device", async () => {
   const f = await fixture();
@@ -980,7 +1007,8 @@ test("patient status reflects Google reschedules, meeting-link changes and cance
  const f=await fixture({calendar:true});
  try{
   const b=await f.book(),id=b.value.appointment.id;
-  await f.login();await f.request(`/admin/appointments/${id}/decision`,"POST",{decision:"approve"});await f.runJobs();
+  await f.login();await f.request(`/admin/appointments/${id}/decision`,"POST",{decision:"approve"});
+    assert.equal((await f.request(`/admin/appointments/${id}/confirm-payment`,"POST",{paymentVerified:true})).status,200);await f.runJobs();
   const date=futureMonday();
   f.providers.getBookingEvent=async()=>({id:"event",start:{dateTime:`${date}T14:15:00+05:30`},end:{dateTime:`${date}T15:05:00+05:30`},hangoutLink:"https://meet.google.com/changed"});
   const moved=await f.request(`/appointments/${id}`,"GET",undefined,f.auth(b));
@@ -999,7 +1027,7 @@ test('expired lookup codes are not emailed by delayed jobs',async()=>{
   assert.equal(challenge.status,202);
   await f.store.db.prepare('UPDATE lookup_codes SET expires=0 WHERE id=?').run(challenge.value.challengeId);
   await f.runJobs();
-  assert.equal(f.sent.length,0);
+  assert.equal(f.sent.filter(message=>message[1]==='Your appointment verification code').length,0);
   const job=await f.store.db.prepare("SELECT status FROM jobs WHERE kind='lookup_email'").get();
   assert.equal(job!.status,'done');
  }finally{await f.close();}
@@ -1035,5 +1063,87 @@ test('weekly calendar enriches explicit booking events only for authenticated ad
   assert.ok(!serialized.includes('private clinical reason'));
   assert.equal(owned.booking.accessHash,undefined);
   assert.equal(unrelated.attendees,undefined);
+ }finally{await f.close();}
+});
+
+test('manual payment confirmation is admin-only, requires approval and rejects expired slots',async()=>{
+ const f=await fixture({calendar:true});
+ try{
+  const booking=await f.book(),id=booking.value.appointment.id;
+  assert.equal((await f.request(`/admin/appointments/${id}/confirm-payment`,'POST',{paymentVerified:true},f.auth(booking))).status,401);
+  await f.login();
+  assert.equal((await f.request(`/admin/appointments/${id}/confirm-payment`,'POST',{paymentVerified:true})).status,409);
+  await f.request(`/admin/appointments/${id}/decision`,'POST',{decision:'approve'});
+  for(const paymentVerified of [false,'true',1,null])assert.equal((await f.request(`/admin/appointments/${id}/confirm-payment`,'POST',{paymentVerified})).status,400);
+  const stored=(await f.store.get(id))!;stored.startMs=Date.now()-60000;await f.store.put(stored);
+  assert.equal((await f.request(`/admin/appointments/${id}/confirm-payment`,'POST',{paymentVerified:true})).status,409);
+  assert.equal((await f.store.get(id))!.paymentStatus,'pending');
+  assert.equal(f.syncCount(),0);
+ }finally{await f.close();}
+});
+
+test('stale calendar jobs cannot bypass manual payment verification and can resume after verification',async()=>{
+ const f=await fixture({calendar:true});
+ try{
+  const booking=await f.book(),id=booking.value.appointment.id;
+  await f.login();await f.request(`/admin/appointments/${id}/decision`,'POST',{decision:'approve'});
+  await f.store.job('calendar_booking',id,{});
+  await f.runJobs();
+  assert.equal(f.syncCount(),0);
+  assert.equal((await f.store.get(id))!.calendarStatus,'waiting_payment');
+  assert.equal((await f.store.get(id))!.meetingUrl,undefined);
+  assert.equal((await f.request(`/admin/appointments/${id}/confirm-payment`,'POST',{paymentVerified:true})).status,200);
+  await f.runJobs();
+  assert.equal(f.syncCount(),1);
+  assert.equal((await f.store.get(id))!.calendarStatus,'synced');
+ }finally{await f.close();}
+});
+
+test('payment emails use therapy pricing and delivery retries do not confirm the appointment',async()=>{
+ const f=await fixture({calendar:true});
+ try{
+  const booking=await f.request('/appointments','POST',{...payload(),serviceId:'couple-therapy',reason:'PRIVATE INTAKE NOTE'},{'Idempotency-Key':randomUUID()});
+  const id=booking.value.appointment.id;
+  await f.login();await f.request(`/admin/appointments/${id}/decision`,'POST',{decision:'approve'});
+  const deliver=f.providers.sendMail;
+  f.providers.sendMail=async()=>{throw new AppError(503,'Email delivery is not configured yet.');};
+  await f.runJobs();
+  assert.equal(f.syncCount(),0);assert.equal((await f.store.get(id))!.paymentStatus,'pending');
+  assert.equal((await f.store.db.prepare("SELECT status FROM jobs WHERE kind='approval_email'").get())!.status,'blocked');
+  f.providers.sendMail=deliver;
+  await f.request('/admin/jobs/retry','POST',{});await f.runJobs();
+  const email=f.sent.find(message=>message[0]===payload().patientEmail && message[1].includes('payment details'));
+  assert.match(email[2],/₹4,000 for a 75-minute session/);
+  assert.ok(f.sent.every(message=>!message[2].includes('PRIVATE INTAKE NOTE')));
+  assert.equal(f.syncCount(),0);
+ }finally{await f.close();}
+});
+
+test('a delayed approval email never requests payment after admin verification',async()=>{
+ const f=await fixture({calendar:true});
+ try{
+  const booking=await f.book(),id=booking.value.appointment.id;
+  await f.login();await f.request(`/admin/appointments/${id}/decision`,'POST',{decision:'approve'});
+  await f.request(`/admin/appointments/${id}/confirm-payment`,'POST',{paymentVerified:true});
+  await f.runJobs();
+  assert.equal(f.sent.filter(message=>message[1].includes('payment details')).length,0);
+  assert.equal(f.sent.filter(message=>message[1]==='Your appointment is confirmed').length,1);
+ }finally{await f.close();}
+});
+
+test('Razorpay appointment callbacks cannot replace admin payment verification',async()=>{
+ const f=await fixture({calendar:true});
+ try{
+  const booking=await f.book(),id=booking.value.appointment.id;
+  await f.login();await f.request(`/admin/appointments/${id}/decision`,'POST',{decision:'approve'});
+  const stored=(await f.store.get(id))!;stored.orderId='order_legacy';await f.store.put(stored);
+  const payment={order_id:'order_legacy',id:'pay_legacy',status:'captured',amount:150000,currency:'INR'};
+  f.setPayment(payment);
+  const event={event:'payment.captured',payload:{payment:{entity:payment}}};
+  const signature=createHmac('sha256',config.webhookSecret!).update(JSON.stringify(event)).digest('hex');
+  assert.equal((await f.request('/webhooks/razorpay','POST',event,{'x-razorpay-signature':signature})).status,410);
+  assert.equal((await f.store.get(id))!.status,'approved');
+  assert.equal((await f.store.get(id))!.paymentStatus,'pending');
+  assert.equal(f.syncCount(),0);
  }finally{await f.close();}
 });
