@@ -14,7 +14,7 @@ const label = (date: string, options: Intl.DateTimeFormatOptions) => new Date(`$
 
 
 const formatTime=(value:string)=>new Date(value).toLocaleTimeString('en-IN',{hour:'numeric',minute:'2-digit',hour12:true,timeZone:'Asia/Kolkata'}).toUpperCase();
-const bookingStatus=(booking:CalendarPreviewBooking)=>booking.calendarStatus==='conflict'?'Needs review':({pending:'Awaiting review',confirmed:booking.calendarStatus==='synced'?'Confirmed':'Approved',upcoming:'Scheduled',rejected:'Declined',cancelled:'Cancelled',completed:'Completed',blocked:'Unavailable'}[booking.status]);
+const bookingStatus=(booking:CalendarPreviewBooking)=>booking.calendarStatus==='conflict'?'Needs review':({pending:'Awaiting review',approved:'Awaiting payment verification',confirmed:booking.calendarStatus==='synced'?'Confirmed':'Approved',upcoming:'Scheduled',rejected:'Declined',cancelled:'Cancelled',completed:'Completed',blocked:'Unavailable'}[booking.status]);
 
 function CalendarAppointmentRow({event}:{event:CalendarPreviewEvent}) {
   const booking=event.booking;
@@ -22,13 +22,29 @@ function CalendarAppointmentRow({event}:{event:CalendarPreviewEvent}) {
     ? Math.round((Date.parse(event.end.dateTime)-Date.parse(event.start.dateTime))/60000) : undefined;
   const meetingUrl=event.hangoutLink?.startsWith('https://meet.google.com/')?event.hangoutLink:undefined;
   return <article className="calendar-appointment-row">
-    <div className="calendar-appointment-time"><time dateTime={event.start.dateTime||event.start.date}>{event.start.dateTime?formatTime(event.start.dateTime):'All day'}</time>{event.end.dateTime&&<span className="calendar-appointment-end">to {formatTime(event.end.dateTime)}</span>}<small>{duration&&duration>0?`${duration} min · IST`:event.start.dateTime?'IST':''}</small></div>
+    <div className="calendar-appointment-time">
+      <span className="calendar-field-label">Appointment time</span>
+      <time dateTime={event.start.dateTime||event.start.date}>{event.start.dateTime?formatTime(event.start.dateTime):'All day'}</time>
+      {event.end.dateTime&&<span className="calendar-appointment-end">to {formatTime(event.end.dateTime)}</span>}
+      <small>{duration&&duration>0?`${duration} min · IST`:event.start.dateTime?'IST':''}</small>
+    </div>
     <div className="calendar-appointment-info">
       <div className="calendar-appointment-heading"><h4>{booking?.patientName||event.summary||'Private event'}</h4><span className={`calendar-appointment-badge ${booking?.calendarStatus==='synced'?'is-confirmed':''}`}>{booking?bookingStatus(booking):'Calendar event'}</span></div>
-      {booking&&<><p className="calendar-appointment-service">{booking.consultingFor||'Consultation'} <span>· Online</span></p><div className="calendar-appointment-contact"><a href={`mailto:${encodeURIComponent(booking.patientEmail)}`}><Mail size={13} aria-hidden="true"/>{booking.patientEmail}</a><a href={`tel:${booking.patientPhone}`}><Phone size={13} aria-hidden="true"/>{booking.patientPhone}</a></div><div className="calendar-appointment-meta"><span>Reference <strong>{booking.referenceNo}</strong></span><span>Session fee <strong>{new Intl.NumberFormat('en-IN',{style:'currency',currency:'INR',maximumFractionDigits:0}).format(booking.fee)}</strong></span></div></>}
+      {booking&&<>
+        <p className="calendar-appointment-service">{booking.consultingFor||'Consultation'} <span>· Online</span></p>
+        <dl className="calendar-appointment-contact">
+          <div><dt><Mail size={15} aria-hidden="true"/> Email</dt><dd><a href={`mailto:${encodeURIComponent(booking.patientEmail)}`}>{booking.patientEmail}</a></dd></div>
+          <div><dt><Phone size={15} aria-hidden="true"/> Phone</dt><dd><a href={`tel:${booking.patientPhone}`}>{booking.patientPhone}</a></dd></div>
+        </dl>
+        <dl className="calendar-appointment-meta">
+          <div><dt>Booking reference</dt><dd>{booking.referenceNo}</dd></div>
+          <div><dt>Session fee</dt><dd>{new Intl.NumberFormat('en-IN',{style:'currency',currency:'INR',maximumFractionDigits:0}).format(booking.fee)}</dd></div>
+        </dl>
+      </>}
     </div>
-    {(meetingUrl||event.htmlLink?.startsWith('https://'))&&<div className="calendar-appointment-actions">{meetingUrl&&<a className="calendar-appointment-join" href={meetingUrl} target="_blank" rel="noopener noreferrer"><Video size={14} aria-hidden="true"/> Join Meet</a>}{event.htmlLink?.startsWith('https://')&&<a className="calendar-appointment-open" href={event.htmlLink} target="_blank" rel="noopener noreferrer">View calendar <ArrowUpRight size={13} aria-hidden="true"/></a>}</div>}
+    {(meetingUrl||event.htmlLink?.startsWith('https://'))&&<div className="calendar-appointment-actions">{meetingUrl&&<a className="calendar-appointment-join" href={meetingUrl} target="_blank" rel="noopener noreferrer"><Video size={17} aria-hidden="true"/> Join Google Meet</a>}{event.htmlLink?.startsWith('https://')&&<a className="calendar-appointment-open" href={event.htmlLink} target="_blank" rel="noopener noreferrer">View in Calendar <ArrowUpRight size={15} aria-hidden="true"/></a>}</div>}
   </article>;
+
 }
 
 export function WeeklyCalendarPreview() {
