@@ -1,4 +1,4 @@
-import { PRACTICE_EMAIL, paymentApprovalEmail, paymentApprovalEmailHtml, practiceUpdate, appointmentConfirmationEmail } from './appointmentEmails';
+import { PRACTICE_EMAIL, paymentApprovalEmail, paymentApprovalEmailHtml, practiceUpdate, appointmentConfirmationEmail, appointmentConfirmationEmailHtml } from './appointmentEmails';
 import { calendarSlotStarts, calendarSlotMatches, isCalendarAvailability } from './calendarSlots';
 import { apiFirewall } from "./firewall";
 import {
@@ -1191,6 +1191,12 @@ export async function createApp(
             }
             subject = "Your appointment verification code";
             text = `Your code is ${payload.code}. It expires in 10 minutes. If you did not request it, ignore this email.`;
+          } else if (job.kind === "practice_client_email_copy") {
+            requireValue(b && typeof payload.subject === "string" && typeof payload.text === "string", 400, "Invalid email copy.");
+            to = PRACTICE_EMAIL;
+            subject = `Copy · ${b!.referenceNo} · ${payload.subject}`;
+            text = payload.text;
+            html = payload.html;
           } else if (job.kind === "practice_email") {
             requireValue(b, 404, "Appointment not found.");
             to = PRACTICE_EMAIL;
@@ -1211,8 +1217,18 @@ export async function createApp(
             requireValue(!b!.manualPaymentRequired || (b!.paymentStatus === "paid" && !!b!.paymentVerifiedAt), 409, "Payment verification is required before sending confirmation.");
             subject = "Your appointment is confirmed";
             text = appointmentConfirmationEmail(b!);
+            html = appointmentConfirmationEmailHtml(b!);
           } else throw new AppError(400, "Unknown job.");
           await providers.sendMail(to, subject, text, "niva-job-" + job.id, html);
+          // Separate, encrypted copy jobs retry without re-sending the client's mail.
+          // Never copy verification codes, private status-access credentials or unrelated notifications.
+          if (["approval_email", "confirmation_email"].includes(job.kind) && to.toLowerCase() !== PRACTICE_EMAIL) {
+            await store.transaction(async () => {
+              await store.job("practice_client_email_copy", job.bookingId, { subject, text, html }, `practice_copy:${job.kind}:${job.bookingId}`);
+              await store.finishJob(job, "done");
+            });
+            continue;
+          }
         }
         await store.finishJob(job, "done");
       } catch (error) {

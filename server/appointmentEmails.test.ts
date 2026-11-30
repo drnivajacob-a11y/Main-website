@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { SERVICES } from '../src/data/initialData';
-import { paymentApprovalEmail, paymentApprovalEmailHtml, practiceUpdate, appointmentConfirmationEmail } from './appointmentEmails';
+import { paymentApprovalEmail, paymentApprovalEmailHtml, practiceUpdate, appointmentConfirmationEmail, appointmentConfirmationEmailHtml } from './appointmentEmails';
 import type { Booking } from './store';
 const base: Booking={id:'test',accessHash:'private',startMs:1,endMs:2,referenceNo:'APT-TEST',patientName:'Sample Client',patientEmail:'sample@example.com',patientPhone:'+919876543210',serviceId:'consultation',consultingFor:'Consultation',durationMin:20,fee:1500,date:'2027-01-04',time:'12:00',status:'approved',paymentStatus:'pending',calendarStatus:'waiting_payment',clinicId:'online',createdAt:'2026-11-29',reason:'PRIVATE REASON'};
 test('payment email retains the supplied bank, UPI and WhatsApp copy and uses the stored service fee',()=>{
@@ -39,4 +39,15 @@ test('HTML payment email preserves every word, separates paragraphs and safely e
   assert.ok(!html.includes('<script>'));
   assert.ok(html.includes('&lt;script&gt;'));
  }
+});
+
+test('final confirmation HTML preserves spacing, copy and safe clickable Meet links',()=>{
+ const booking={...base,status:'confirmed' as const,paymentStatus:'paid' as const,meetingUrl:'https://meet.google.com/sample-link'};
+ const html=appointmentConfirmationEmailHtml(booking);
+ const normalize=(text:string)=>text.replace(/\s+/g,' ').trim();
+ assert.equal(normalize(html.replace(/<[^>]*>/g,' ')),normalize(appointmentConfirmationEmail(booking)));
+ assert.ok(html.includes('padding:0 0 20px'));
+ assert.ok(html.includes('href="https://meet.google.com/sample-link"'));
+ const unsafe=appointmentConfirmationEmailHtml({...booking,patientName:'<script>bad</script>',meetingUrl:'javascript:alert(1)'});
+ assert.ok(!unsafe.includes('<script>'));assert.ok(!unsafe.includes('href="javascript:'));
 });

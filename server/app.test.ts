@@ -310,7 +310,13 @@ test("approval sends payment details; only admin-verified payment creates Meet a
     assert.equal(f.sent.filter(m=>m[1]==="Your appointment is confirmed").length,1);
     assert.match(f.sent.find(m=>m[1]==="Your appointment is confirmed")[2],/https:\/\/meet.google.com\/test/);
     const adminUpdates=f.sent.filter(m=>m[0]==="drnivajacob@gmail.com");
-    assert.equal(adminUpdates.length,4);
+    assert.equal(adminUpdates.length,6);
+    for(const subject of ['Your appointment request is approved — payment details','Your appointment is confirmed']) {
+      const client=f.sent.find(message=>message[0]===payload().patientEmail && message[1]===subject)!;
+      const copy=adminUpdates.find(message=>message[1]===`Copy · ${booking.referenceNo} · ${subject}`)!;
+      assert.ok(copy);assert.equal(copy[2],client[2]);assert.equal(copy[4],client[4]);
+    }
+    assert.match(f.sent.find(message=>message[1]==='Your appointment is confirmed')[4], /padding:0 0 20px/);
     assert.ok(adminUpdates.some(m=>m[2].includes("Request approved")));
     assert.ok(adminUpdates.some(m=>m[2].includes("Payment verified by the admin")));
     assert.ok(adminUpdates.some(m=>m[2].includes("Appointment confirmed in Google Calendar")));
@@ -1146,6 +1152,24 @@ test('Razorpay appointment callbacks cannot replace admin payment verification',
   assert.equal((await f.request('/webhooks/razorpay','POST',event,{'x-razorpay-signature':signature})).status,410);
   assert.equal((await f.store.get(id))!.status,'approved');
   assert.equal((await f.store.get(id))!.paymentStatus,'pending');
+  assert.equal(f.syncCount(),0);
+ }finally{await f.close();}
+});
+
+test('a failed doctor copy retries independently without duplicating the client payment email',async()=>{
+ const f=await fixture({calendar:true});
+ try{
+  const booking=await f.book(),id=booking.value.appointment.id;
+  await f.login();await f.request(`/admin/appointments/${id}/decision`,'POST',{decision:'approve'});
+  const send=f.providers.sendMail;
+  f.providers.sendMail=async(...args)=>{if(args[0]==='drnivajacob@gmail.com' && args[1].startsWith('Copy ·'))throw new AppError(502,'Delivery temporarily unavailable.');await send(...args);};
+  await f.runJobs();
+  assert.equal(f.sent.filter(message=>message[0]===payload().patientEmail && message[1].includes('payment details')).length,1);
+  const copy=await f.store.db.prepare("SELECT status FROM jobs WHERE kind='practice_client_email_copy'").get();assert.equal(copy!.status,'pending');
+  f.providers.sendMail=send;await f.store.db.prepare("UPDATE jobs SET next_run=0 WHERE kind='practice_client_email_copy'").run();
+  await f.runJobs();await f.runJobs();
+  assert.equal(f.sent.filter(message=>message[0]===payload().patientEmail && message[1].includes('payment details')).length,1);
+  assert.equal(f.sent.filter(message=>message[0]==='drnivajacob@gmail.com' && message[1].startsWith('Copy ·')).length,1);
   assert.equal(f.syncCount(),0);
  }finally{await f.close();}
 });
