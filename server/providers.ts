@@ -82,6 +82,19 @@ export function createProviders(config:Config, http:typeof fetch=fetch) {
       if(events.some(event=>event.id===id))return;
       await google(calendarPath,{method:'POST',body:JSON.stringify({id,summary:'Unavailable',start:{dateTime:block.start,timeZone:'Asia/Kolkata'},end:{dateTime:block.end,timeZone:'Asia/Kolkata'},transparency:'opaque',extendedProperties:{private:{nivaBlockId:block.id}}})});
     },
+    async syncClosedWeekday(day:string,closed:boolean,today:string) {
+      const names=['Monday','Tuesday','Wednesday','Thursday','Friday','Saturday','Sunday'];
+      const index=names.indexOf(day);requireValue(index>=0,400,'Invalid weekday.');
+      const id='c'+createHash('sha256').update('niva-closed-weekday:'+day).digest('hex').slice(0,32);
+      const existing=await google(`${calendarPath}/${id}`,{},true);
+      requireValue(!existing || existing.status==='cancelled' || existing.extendedProperties?.private?.nivaClosedWeekday===day,409,'Calendar weekday block needs review.');
+      if(!closed) {if(existing)await google(`${calendarPath}/${id}`,{method:'DELETE'});return;}
+      if(existing && existing.status!=='cancelled')return;
+      const start=new Date(today+'T12:00:00Z');
+      start.setUTCDate(start.getUTCDate()+((index-((start.getUTCDay()+6)%7)+7)%7));
+      const end=new Date(start);end.setUTCDate(end.getUTCDate()+1);
+      await google(existing?`${calendarPath}/${id}`:calendarPath,{method:existing?'PUT':'POST',body:JSON.stringify({id,status:'confirmed',summary:'Unavailable',start:{dateTime:start.toISOString().slice(0,10)+'T00:00:00+05:30',timeZone:'Asia/Kolkata'},end:{dateTime:end.toISOString().slice(0,10)+'T00:00:00+05:30',timeZone:'Asia/Kolkata'},recurrence:[`RRULE:FREQ=WEEKLY;BYDAY=${['MO','TU','WE','TH','FR','SA','SU'][index]}`],transparency:'opaque',extendedProperties:{private:{nivaClosedWeekday:day}}})});
+    },
     createOrder:(booking:Pick<Booking,'fee'|'referenceNo'>)=>razorpay('orders',{method:'POST',body:JSON.stringify({amount:booking.fee*100,currency:'INR',receipt:booking.referenceNo})}),
     getPayment:(id:string)=>razorpay(`payments/${encodeURIComponent(id)}`),
     async sendMail(to:string,subject:string,text:string,idempotencyKey:string,html?:string) {

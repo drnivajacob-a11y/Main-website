@@ -111,6 +111,8 @@ export interface Appointment {
   patientPhone: string;
   patientEmail: string;
   patientAge?: number;
+  dateOfBirth?: string;
+  preferredLanguage?: string;
   patientType?: PatientType;
   sickness?: string; // e.g. "Severe Nocturnal Panic & Somatic Hyperarousal"
   reason?: string;
@@ -137,7 +139,7 @@ export interface Appointment {
   createdAt: string;
 }
 
-export type CalendarPreviewBooking = Pick<Appointment, 'referenceNo'|'patientName'|'patientPhone'|'patientEmail'|'consultingFor'|'durationMin'|'fee'|'status'|'calendarStatus'>;
+export type CalendarPreviewBooking = Pick<Appointment, 'referenceNo'|'patientName'|'patientPhone'|'patientEmail'|'dateOfBirth'|'preferredLanguage'|'consultingFor'|'durationMin'|'fee'|'status'|'calendarStatus'>;
 export interface CalendarPreviewEvent {
   id: string;
   summary?: string;
@@ -146,6 +148,7 @@ export interface CalendarPreviewEvent {
   htmlLink?: string;
   hangoutLink?: string;
   booking?: CalendarPreviewBooking;
+  isBlocked?: boolean;
 }
 
 export interface DayAvailability {

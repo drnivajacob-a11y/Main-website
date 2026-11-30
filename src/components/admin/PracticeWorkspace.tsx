@@ -3,11 +3,14 @@ import { useApp } from '../../context/AppContext';
 import { CalendarDays, ClipboardCheck, LogOut, ArrowUpRight, Check, X, Clock3, CalendarHeart } from 'lucide-react';
 import { EventsCommunity } from './EventsCommunity';
 import { IntegrationStatus } from './IntegrationStatus';
+import { AvailabilityWorkspace } from './AvailabilityWorkspace';
 import { WeeklyCalendarPreview } from './WeeklyCalendarPreview';
 
 export const PracticeWorkspace = () => {
   const app = useApp();
-  const [tab, setTab] = useState<'week' | 'approvals' | 'events'>('week');
+  const [tab, setTab] = useState<'week' | 'approvals' | 'events' | 'availability'>('week');
+  const [availabilityDate,setAvailabilityDate]=useState<string|undefined>();
+  const manageAvailability=(date?:string)=>{setAvailabilityDate(date);setTab('availability');};
   const [filter, setFilter] = useState('pending');
   const [search, setSearch] = useState('');
   const [busyId, setBusyId] = useState<string|null>(null);
@@ -31,6 +34,7 @@ export const PracticeWorkspace = () => {
       <nav aria-label="Practice dashboard">
         <button type="button" className={tab === 'week' ? 'active' : ''} aria-current={tab === 'week' ? 'page' : undefined} onClick={() => setTab('week')}><CalendarDays size={18}/> This week</button>
         {app.can('appointments') && <button type="button" className={tab === 'approvals' ? 'active' : ''} aria-current={tab === 'approvals' ? 'page' : undefined} onClick={() => setTab('approvals')}><ClipboardCheck size={18}/> Approvals {pending.length + awaitingPayment.length > 0 && <small>{pending.length + awaitingPayment.length}</small>}</button>}
+        {app.can('appointments') && <button type="button" className={tab === 'availability' ? 'active' : ''} aria-current={tab === 'availability' ? 'page' : undefined} onClick={()=>manageAvailability()}><CalendarDays size={18}/> Availability</button>}
         {app.can('appointments') && <button type="button" className={tab === 'events' ? 'active' : ''} aria-current={tab === 'events' ? 'page' : undefined} onClick={() => setTab('events')}><CalendarHeart size={18}/> Events & Community</button>}
       </nav>
       <div className="staff-badge"><strong>{staffName}</strong><span>Appointment workspace</span><button type="button" onClick={app.logoutAdmin}><LogOut size={15}/> Sign out</button></div>
@@ -38,15 +42,16 @@ export const PracticeWorkspace = () => {
     <div className="practice-main">
       <header><span>Online practice · IST</span><button type="button" onClick={() => app.setActiveView('patient-home')}>View website <ArrowUpRight size={15}/></button></header>
       <main>
-        <div className="workspace-heading"><div><p className="eyebrow">A LITTLE SPACE TO STAY ORGANIZED</p><h1>{tab === 'week' ? 'Your week, in view.' : tab === 'events' ? 'Events & Community' : 'Appointment approvals'}</h1></div><span>{new Date().toLocaleDateString('en-IN', {day: 'numeric', month: 'long', year: 'numeric', timeZone: 'Asia/Kolkata'})}</span></div>
+        <div className="workspace-heading"><div><p className="eyebrow">A LITTLE SPACE TO STAY ORGANIZED</p><h1>{tab === 'week' ? 'Your week, in view.' : tab === 'events' ? 'Events & Community' : tab === 'availability' ? 'Calendar availability' : 'Appointment approvals'}</h1></div><span>{new Date().toLocaleDateString('en-IN', {day: 'numeric', month: 'long', year: 'numeric', timeZone: 'Asia/Kolkata'})}</span></div>
         {tab === 'week' ? <>
           {app.can('appointments') && <button type="button" className="pending-requests-card" onClick={() => {setFilter(pending.length || !awaitingPayment.length ? 'pending' : 'approved'); setTab('approvals');}}><span className="pending-requests-icon"><ClipboardCheck size={21} strokeWidth={1.5}/></span><span><strong>{pending.length || !awaitingPayment.length ? `${pending.length} ${pending.length === 1 ? 'request' : 'requests'} awaiting review` : `${awaitingPayment.length} ${awaitingPayment.length === 1 ? 'payment' : 'payments'} awaiting verification`}</strong><small>Review requests and verify received payments before confirmation.</small></span><ArrowUpRight size={18}/></button>}
-          <WeeklyCalendarPreview/><IntegrationStatus/>
-        </> : !app.can('appointments') ? <div className="practice-card">Appointment approval access is restricted.</div> : tab === 'events' ? <EventsCommunity/> : <>
+          <WeeklyCalendarPreview onManageAvailability={app.can('appointments')?manageAvailability:undefined}/><IntegrationStatus/>
+        </> : !app.can('appointments') ? <div className="practice-card">Appointment approval access is restricted.</div> : tab === 'events' ? <EventsCommunity/> : tab === 'availability' ? <AvailabilityWorkspace initialDate={availabilityDate} onBack={()=>setTab('week')}/> : <>
           <div className="approval-session-note"><Clock3 size={15} aria-hidden="true"/><p>Approve a request to email payment details. After verifying the full bank or UPI payment, confirm payment below. Only then will Google Calendar and the Meet confirmation email be created.</p></div>
           <div className="toolbar"><input aria-label="Search requests" placeholder="Search name, email or reference" value={search} onChange={event => setSearch(event.target.value)}/><select aria-label="Filter requests by status" value={filter} onChange={event => setFilter(event.target.value)}><option value="pending">Awaiting review</option><option value="approved">Awaiting payment verification</option><option value="confirmed">Payment verified / confirmed</option><option value="rejected">Declined</option><option value="all">All requests</option></select></div>
           {actionError && <p className="error" role="alert">{actionError}</p>}<div className="appointment-list">{requests.map(appointment => <article className="practice-card approval-request" key={appointment.id}>
             <div className="appointment-top"><div><span className={`status-pill ${appointment.status}`}>{appointment.status === 'confirmed' ? appointment.calendarStatus==='synced'?'Calendar confirmed':appointment.calendarStatus==='conflict'?'Calendar conflict':'Payment verified · calendar pending' : appointment.status === 'approved' ? 'Awaiting payment verification' : appointment.status === 'rejected' ? 'Declined' : appointment.status === 'pending' ? 'Awaiting review' : appointment.status}</span><h2>{appointment.patientName}</h2><p>{appointment.consultingFor || appointment.serviceId} · {appointment.durationMin} min · Online</p><p className="muted">{appointment.patientEmail} · {appointment.patientPhone}</p></div><div><strong>{new Date(`${appointment.date}T12:00:00+05:30`).toLocaleDateString('en-IN', {day: 'numeric', month: 'short', year: 'numeric', timeZone: 'Asia/Kolkata'})}</strong><p>{appointment.time} IST</p><small>{appointment.referenceNo}</small></div></div>
+            {(appointment.dateOfBirth||appointment.preferredLanguage)&&<dl className="approval-profile"><div><dt>Date of birth</dt><dd>{appointment.dateOfBirth?new Date(appointment.dateOfBirth+'T12:00:00Z').toLocaleDateString('en-IN',{day:'numeric',month:'short',year:'numeric',timeZone:'UTC'}):'Not provided'}</dd></div><div><dt>Preferred language</dt><dd>{appointment.preferredLanguage||'Not provided'}</dd></div></dl>}
             {appointment.reason && <p className="approval-request-reason">{appointment.reason}</p>}
             {appointment.status === 'pending' && <div className="quick-actions"><button type="button" className="primary" disabled={busyId!==null} onClick={() => void review(appointment.id, 'approved')}><Check size={15}/> Approve & email payment details</button><button type="button" disabled={busyId!==null} onClick={() => void review(appointment.id, 'rejected')}><X size={15}/> Decline</button></div>}
             {appointment.status === 'approved' && <div className="payment-review-panel">

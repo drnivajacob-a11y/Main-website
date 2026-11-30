@@ -56,7 +56,7 @@ export class Store {
       if (check && this.decode<string>(check.value) !== 'niva-key-check-v1') throw new Error('Database key verification failed.');
       if (!check) await this.db.prepare('INSERT INTO settings VALUES(?,?)').run('encryption_check', this.encode('niva-key-check-v1'));
       for (const [key, value] of [
-        ['hours', INITIAL_WEEKLY_AVAILABILITY], ['blocks', []],
+        ['hours', INITIAL_WEEKLY_AVAILABILITY], ['blocks', []], ['closedWeekdays', []],
         ['event', { heading: '', description: '', details: '', price: 0, kind: 'event', enabled: false, updatedAt: null }],
       ]) await this.db.prepare('INSERT INTO settings VALUES (?,?) ON CONFLICT(key) DO NOTHING').run(key, this.encode(value));
     });

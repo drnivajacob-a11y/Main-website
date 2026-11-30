@@ -26,6 +26,8 @@ const payload = () => ({
   patientName: "Sample Patient",
   patientEmail: "sample@example.com",
   patientPhone: "+919876543210",
+  dateOfBirth: "1994-05-17",
+  preferredLanguage: "English",
   serviceId: "consultation",
   date: futureMonday(),
   time: "09:00",
@@ -1171,5 +1173,75 @@ test('a failed doctor copy retries independently without duplicating the client 
   assert.equal(f.sent.filter(message=>message[0]===payload().patientEmail && message[1].includes('payment details')).length,1);
   assert.equal(f.sent.filter(message=>message[0]==='drnivajacob@gmail.com' && message[1].startsWith('Copy ·')).length,1);
   assert.equal(f.syncCount(),0);
+ }finally{await f.close();}
+});
+
+test('booking validates DOB and language, stores them privately, and keeps DOB out of emails',async()=>{
+ const f=await fixture();
+ try{
+  for(const fields of [{dateOfBirth:undefined},{dateOfBirth:'2026-02-31'},{dateOfBirth:'2999-01-01'},{preferredLanguage:undefined},{preferredLanguage:'invalid-language'}]){
+   const result=await f.request('/appointments','POST',{...payload(),...fields},{'Idempotency-Key':randomUUID()});assert.equal(result.status,400);
+  }
+  const created=await f.book(),id=created.value.appointment.id;
+  assert.equal(created.status,201);assert.equal(created.value.appointment.dateOfBirth,'1994-05-17');assert.equal(created.value.appointment.preferredLanguage,'English');
+  const raw=await f.store.db.prepare('SELECT data FROM bookings WHERE id=?').get(id);assert.ok(!raw!.data.includes('1994-05-17'));
+  assert.equal((await f.request('/admin/appointments')).status,401);await f.login();
+  const data=await f.request('/admin/appointments');assert.equal(data.value.appointments[0].dateOfBirth,'1994-05-17');
+  await f.request(`/admin/appointments/${id}/decision`,'POST',{decision:'approve'});await f.runJobs();
+  assert.ok(f.sent.every(message=>!message[2].includes('1994-05-17')));
+ }finally{await f.close();}
+});
+
+test('weekday closures override Google slot templates immediately and reopen without modifying bookings',async()=>{
+ const f=await fixture({calendar:true,calendarSlots:true});
+ try{
+  const date=futureMonday();
+  f.providers.listEvents=async()=>[{id:'template',summary:'Niva availability · Consultation',transparency:'transparent',start:{dateTime:`${date}T09:00:00+05:30`},end:{dateTime:`${date}T09:20:00+05:30`}}];
+  const syncs:{day:string;closed:boolean}[]=[];f.providers.syncClosedWeekday=async(day,closed)=>{syncs.push({day,closed});};
+  assert.equal((await f.request('/admin/availability/weekdays','PUT',{closedWeekdays:['Monday']})).status,401);
+  const availability=()=>f.request(`/availability?month=${date.slice(0,7)}&serviceId=consultation`);
+  assert.ok((await availability()).value.byDate[date].includes('09:00'));
+  await f.login();
+  for(const closedWeekdays of [['Bad day'],['Monday','Monday'],'Monday'])assert.equal((await f.request('/admin/availability/weekdays','PUT',{closedWeekdays})).status,400);
+  assert.equal((await f.request('/admin/availability/weekdays','PUT',{closedWeekdays:['Monday']})).status,200);
+  assert.ok(!(await availability()).value.byDate[date]?.includes('09:00'));
+  assert.equal((await f.book()).status,409);
+  await f.runJobs();assert.deepEqual(syncs,[{day:'Monday',closed:true}]);
+  await f.request('/admin/availability/weekdays','PUT',{closedWeekdays:[]});await f.runJobs();
+  assert.ok((await availability()).value.byDate[date].includes('09:00'));
+  assert.deepEqual(syncs[1],{day:'Monday',closed:false});
+  assert.equal((await f.store.list()).length,0);
+ }finally{await f.close();}
+});
+
+test('date blocks preserve existing appointments with explicit acknowledgement and remain removable',async()=>{
+ const f=await fixture();
+ try{
+  const created=await f.book(),id=created.value.appointment.id,date=futureMonday();
+  await f.login();
+  const next=new Date(date+'T12:00:00Z');next.setUTCDate(next.getUTCDate()+1);
+  const input={start:date+'T00:00:00+05:30',end:next.toISOString().slice(0,10)+'T00:00:00+05:30',reason:'Leave'};
+  assert.equal((await f.request('/admin/blocks','POST',input)).status,409);
+  const block=await f.request('/admin/blocks','POST',{...input,keepExistingAppointments:true});assert.equal(block.status,201);
+  assert.equal((await f.store.get(id))!.status,'pending');assert.equal(block.value.block.reason,'Leave');
+  const availability=()=>f.request(`/availability?month=${date.slice(0,7)}&serviceId=consultation`);
+  assert.ok(!(await availability()).value.byDate[date]?.length);
+  await f.request('/admin/blocks/'+block.value.block.id,'DELETE');
+  assert.ok((await availability()).value.byDate[date].includes('12:00'));
+  assert.equal((await f.store.get(id))!.status,'pending');
+ }finally{await f.close();}
+});
+
+test('failed weekday Calendar sync keeps the website closed and retries using the latest saved rules',async()=>{
+ const f=await fixture();
+ try{
+  await f.login();f.providers.syncClosedWeekday=async()=>{throw new AppError(503,'Google Calendar is not connected yet.');};
+  await f.request('/admin/availability/weekdays','PUT',{closedWeekdays:['Monday']});await f.runJobs();
+  assert.deepEqual(await f.store.setting('closedWeekdays'),['Monday']);
+  assert.equal((await f.store.db.prepare("SELECT status FROM jobs WHERE kind='weekday_sync'").get())!.status,'blocked');
+  await f.request('/admin/availability/weekdays','PUT',{closedWeekdays:[]});
+  const applied:boolean[]=[];f.providers.syncClosedWeekday=async(_day,closed)=>{applied.push(closed);};
+  await f.request('/admin/jobs/retry','POST',{});await f.runJobs();
+  assert.ok(applied.length>=1&&applied.every(value=>value===false));
  }finally{await f.close();}
 });

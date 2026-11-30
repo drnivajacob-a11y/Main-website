@@ -121,3 +121,21 @@ test('Resend receives both the HTML and plain-text versions of a formatted payme
  await provider.sendMail('client@example.com','Payment details','Plain copy','formatted-payment','<p>Spaced copy</p>');
  assert.equal(body.text,'Plain copy');assert.equal(body.html,'<p>Spaced copy</p>');
 });
+
+test('weekday blocks create one IST recurrence, unblock safely and restore a cancelled series',async()=>{
+ let event:any=null;const writes:{method:string;data:any}[]=[];
+ const http:typeof fetch=async(input,init)=>{
+  const url=String(input),method=init?.method||'GET';
+  if(url.includes('oauth2.googleapis.com'))return response({access_token:'a',expires_in:3600});
+  if(method==='GET')return event?response(event):response({},404);
+  if(method==='DELETE'){event={...event,status:'cancelled'};writes.push({method,data:null});return new Response(null,{status:204});}
+  event=JSON.parse(String(init?.body));writes.push({method,data:event});return response(event);
+ };
+ const provider=createProviders(config,http);
+ await provider.syncClosedWeekday('Tuesday',true,'2026-11-30');await provider.syncClosedWeekday('Tuesday',true,'2026-11-30');
+ assert.equal(writes.length,1);assert.deepEqual(writes[0].data.recurrence,['RRULE:FREQ=WEEKLY;BYDAY=TU']);
+ assert.equal(writes[0].data.start.dateTime,'2026-12-01T00:00:00+05:30');assert.equal(writes[0].data.end.dateTime,'2026-12-02T00:00:00+05:30');
+ assert.equal(writes[0].data.transparency,'opaque');assert.equal(writes[0].data.attendees,undefined);
+ const id=event.id;await provider.syncClosedWeekday('Tuesday',false,'2026-11-30');assert.equal(event.status,'cancelled');
+ await provider.syncClosedWeekday('Tuesday',true,'2026-11-30');assert.equal(writes.at(-1)!.method,'PUT');assert.equal(event.status,'confirmed');assert.equal(event.id,id);
+});

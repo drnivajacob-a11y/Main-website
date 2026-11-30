@@ -13,6 +13,7 @@ import express, {
   type NextFunction,
 } from "express";
 import { randomUUID, randomInt, timingSafeEqual } from "node:crypto";
+import { BOOKING_LANGUAGES, WEEKDAYS } from '../src/data/bookingOptions';
 import { SERVICES } from "../src/data/initialData";
 import { BOOKING_POLICY_VERSION } from "../src/utils/bookingPolicies";
 import type { DayAvailability, PracticeEvent, CalendarPreviewEvent } from "../src/types";
@@ -38,6 +39,7 @@ type Block = {
   start: string;
   end: string;
   googleEventId?: string;
+  reason?: string;
   syncStatus: string;
 };
 const asyncRoute =
@@ -286,14 +288,16 @@ export async function createApp(
     hours: DayAvailability[];
     blocks: Block[];
     bookings: Booking[];
+    closedWeekdays: string[];
   };
   async function availabilitySnapshot(): Promise<AvailabilitySnapshot> {
-    const [hours, blocks, bookings] = await Promise.all([
+    const [hours, blocks, bookings, closedWeekdays] = await Promise.all([
       store.setting<DayAvailability[]>("hours"),
       store.setting<Block[]>("blocks"),
       store.list(),
+      store.setting<string[]>("closedWeekdays"),
     ]);
-    return { hours, blocks, bookings };
+    return { hours, blocks, bookings, closedWeekdays };
   }
   function availableIn(
     snapshot: AvailabilitySnapshot,
@@ -309,6 +313,7 @@ export async function createApp(
       timeZone: "UTC",
     });
     const hours = snapshot.hours.find((h) => h.day === day);
+    if (snapshot.closedWeekdays.includes(day)) return false;
     if (
       (!(config.calendarSlots && providers.calendarConfigured) && (!hours?.enabled || minutes(time) < minutes(hours.startTime) || minutes(time) + duration > minutes(hours.endTime))) ||
       start < Date.now() + 15 * 60000 ||
@@ -423,6 +428,8 @@ export async function createApp(
         patientName,
         patientEmail,
         patientPhone,
+        dateOfBirth,
+        preferredLanguage,
         date,
         time,
         serviceId,
@@ -438,6 +445,8 @@ export async function createApp(
         400,
         "Enter a valid name and email.",
       );
+      requireValue(validDate(dateOfBirth) && dateOfBirth >= "1900-01-01" && dateOfBirth <= dateKey(Date.now()), 400, "Enter a valid date of birth that is not in the future.");
+      requireValue(BOOKING_LANGUAGES.includes(preferredLanguage), 400, "Choose your preferred language.");
       const phone =
         typeof patientPhone === "string"
           ? parsePhoneNumberFromString(patientPhone)
@@ -470,6 +479,8 @@ export async function createApp(
           patientName,
           patientEmail,
           phone!.number,
+          dateOfBirth,
+          preferredLanguage,
           date,
           time,
           serviceId,
@@ -504,6 +515,8 @@ export async function createApp(
         patientName: patientName.trim(),
         patientEmail: patientEmail.trim().toLowerCase(),
         patientPhone: phone!.number,
+        dateOfBirth,
+        preferredLanguage,
         date,
         time,
         serviceId: service!.id,
@@ -832,12 +845,15 @@ export async function createApp(
         const booking=bookingsByEvent.get(event.id);
         return {
           id:event.id,summary:event.summary,start:event.start,end:event.end,htmlLink:event.htmlLink,hangoutLink:event.hangoutLink,
-          ...(booking?{booking:{referenceNo:booking.referenceNo,patientName:booking.patientName,patientEmail:booking.patientEmail,patientPhone:booking.patientPhone,consultingFor:booking.consultingFor,durationMin:booking.durationMin,fee:booking.fee,status:booking.status,calendarStatus:booking.calendarStatus}}:{}),
+          isBlocked:!!(event.extendedProperties?.private?.nivaBlockId || event.extendedProperties?.private?.nivaClosedWeekday),
+          ...(booking?{booking:{referenceNo:booking.referenceNo,patientName:booking.patientName,patientEmail:booking.patientEmail,patientPhone:booking.patientPhone,dateOfBirth:booking.dateOfBirth,preferredLanguage:booking.preferredLanguage,consultingFor:booking.consultingFor,durationMin:booking.durationMin,fee:booking.fee,status:booking.status,calendarStatus:booking.calendarStatus}}:{}),
         };
       });
       res.json({
         connected: true,
         events: preview,
+        closedWeekdays: await store.setting("closedWeekdays"),
+        blocks: (await store.setting<Block[]>("blocks")).map(block=>({start:block.start,end:block.end})),
         updatedAt: new Date().toISOString(),
       });
     }),
@@ -949,8 +965,27 @@ export async function createApp(
       res.json({
         hours: await store.setting("hours"),
         blocks: await store.setting("blocks"),
+        closedWeekdays: await store.setting("closedWeekdays"),
       }),
     ),
+  );
+  app.put(
+    "/api/admin/availability/weekdays",
+    admin,
+    asyncRoute(async (req, res) => {
+      const days = req.body.closedWeekdays;
+      requireValue(Array.isArray(days) && days.length <= 7 && new Set(days).size === days.length && days.every(day=>WEEKDAYS.includes(day)),400,"Choose valid weekdays to block.");
+      const closedWeekdays=WEEKDAYS.filter(day=>days.includes(day));
+      await store.transaction(async()=>{
+        const previous=await store.setting<string[]>("closedWeekdays");
+        await store.setSetting("closedWeekdays",closedWeekdays);
+        for(const day of WEEKDAYS) if(previous.includes(day)!==closedWeekdays.includes(day)) {
+          await store.job("weekday_sync",day,{},`weekday_sync:${day}:${randomUUID()}`);
+        }
+        await store.audit("availability","closed_weekdays_updated");
+      });
+      res.json({closedWeekdays,calendarSync:"queued"});
+    }),
   );
   app.put(
     "/api/admin/availability",
@@ -1018,20 +1053,22 @@ export async function createApp(
           Number.isFinite(start) &&
             Number.isFinite(end) &&
             end > start &&
-            start > Date.now() &&
+            start >= asDate(dateKey(Date.now()), "00:00") && end > Date.now() &&
             end - start <= 366 * 86400000,
           400,
-          "Choose a valid future interval.",
+          "Choose a valid interval starting today or later.",
         );
+        requireValue(req.body.reason === undefined || (typeof req.body.reason === "string" && req.body.reason.length <= 120),400,"Keep the block label under 120 characters.");
         const block: Block = {
           id: randomUUID(),
           start: new Date(start).toISOString(),
           end: new Date(end).toISOString(),
           syncStatus: "queued",
+          reason: req.body.reason?.trim() || "Time off",
         };
         await store.transaction(async () => {
           requireValue(
-            !(await store.list()).some(
+            req.body.keepExistingAppointments === true || !(await store.list()).some(
               (b) =>
                 !["rejected", "cancelled"].includes(b.status) &&
                 b.startMs < end &&
@@ -1143,6 +1180,11 @@ export async function createApp(
             await store.put(fresh);
             await store.job("confirmation_email", fresh.id, {});
             await store.job("practice_email", fresh.id, { update: "Appointment confirmed in Google Calendar. The Google Meet link is ready and the client confirmation email is queued." }, `practice_confirmed:${fresh.id}`);
+          });
+        } else if (job.kind === "weekday_sync") {
+          await store.transaction(async()=>{
+            const closed=await store.setting<string[]>("closedWeekdays");
+            await providers.syncClosedWeekday(job.bookingId,closed.includes(job.bookingId),dateKey(Date.now()));
           });
         } else if (job.kind === "block_sync" || job.kind === "block_delete") {
           await store.transaction(async () => {
