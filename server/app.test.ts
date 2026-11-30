@@ -288,6 +288,8 @@ test("approval sends payment details; only admin-verified payment creates Meet a
     assert.equal(f.syncCount(),0);
     const paymentEmails=f.sent.filter(m=>m[0]===payload().patientEmail && m[1].includes("payment details"));
     assert.equal(paymentEmails.length,1);
+    assert.match(paymentEmails[0][4], /<h2[^>]*>Payment Details<\/h2>/);
+    assert.match(paymentEmails[0][4], /padding:0 0 20px/);
     assert.match(paymentEmails[0][2],/₹1,500 for a 20-minute consultation/);
     assert.match(paymentEmails[0][2],/Account Number: 20176888381/);
     assert.match(paymentEmails[0][2],/UPI ID: notestoself2020forinsta@oksbi/);

@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { SERVICES } from '../src/data/initialData';
-import { paymentApprovalEmail, practiceUpdate, appointmentConfirmationEmail } from './appointmentEmails';
+import { paymentApprovalEmail, paymentApprovalEmailHtml, practiceUpdate, appointmentConfirmationEmail } from './appointmentEmails';
 import type { Booking } from './store';
 const base: Booking={id:'test',accessHash:'private',startMs:1,endMs:2,referenceNo:'APT-TEST',patientName:'Sample Client',patientEmail:'sample@example.com',patientPhone:'+919876543210',serviceId:'consultation',consultingFor:'Consultation',durationMin:20,fee:1500,date:'2027-01-04',time:'12:00',status:'approved',paymentStatus:'pending',calendarStatus:'waiting_payment',clinicId:'online',createdAt:'2026-11-29',reason:'PRIVATE REASON'};
 test('payment email retains the supplied bank, UPI and WhatsApp copy and uses the stored service fee',()=>{
@@ -24,4 +24,19 @@ test('practice updates and confirmation emails exclude intake notes and access c
  assert.match(confirmed,/https:\/\/meet.google.com\/test/);
  assert.ok(!practice.includes('PRIVATE REASON'));assert.ok(!confirmed.includes('PRIVATE REASON'));
  assert.ok(!practice.includes('accessHash'));
+});
+
+test('HTML payment email preserves every word, separates paragraphs and safely escapes the client name',()=>{
+ const normalize=(value:string)=>value.replace(/\s+/g,' ').trim();
+ for(const service of SERVICES){
+  const booking={...base,serviceId:service.id,fee:service.fee,durationMin:service.durationMin,patientName:'Alex <script>alert("x")</script> & Sam'};
+  const html=paymentApprovalEmailHtml(booking);
+  const rendered=html.replace(/<[^>]*>/g,' ').replace(/&lt;/g,'<').replace(/&gt;/g,'>').replace(/&quot;/g,'"').replace(/&#39;/g,"'").replace(/&amp;/g,'&');
+  assert.equal(normalize(rendered),normalize(paymentApprovalEmail(booking).replace(/^- /gm,'')));
+  assert.ok(html.includes('padding:0 0 20px'));
+  assert.ok(html.includes('line-height:1.7'));
+  assert.ok(html.includes('<h2'));
+  assert.ok(!html.includes('<script>'));
+  assert.ok(html.includes('&lt;script&gt;'));
+ }
 });

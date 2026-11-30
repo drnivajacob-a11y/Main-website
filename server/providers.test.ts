@@ -93,3 +93,31 @@ test('Gmail configuration stays off until enabled and rejects header injection',
  await assert.rejects(provider.sendMail('patient@example.com','Subject\r\nBcc: other@example.com','body','key'),/Invalid email/);
  assert.equal(calls,0);
 });
+
+test('Gmail delivers HTML paragraph spacing alongside the unchanged plain-text fallback',async()=>{
+ const requests:{url:string;init?:RequestInit}[]=[];
+ const http:typeof fetch=async(input,init)=>{requests.push({url:String(input),init});return String(input).includes('oauth2.googleapis.com')?response({access_token:'send-only-token',expires_in:3600}):response({id:'sent'});};
+ const provider=createProviders({...config,emailProvider:'gmail',gmailSender:'doctor@example.com',enableEmail:true},http);
+ const text='Dear Client,\n\nYour fee is ₹1,500.\n\nBank Transfer:';
+ const html='<p style="padding-bottom:20px">Dear Client,</p><p>Your fee is ₹1,500.</p>';
+ await provider.sendMail('client@example.com','Payment details',text,'formatted-payment',html);
+ const send=requests.find(request=>request.url.includes('gmail.googleapis.com'))!;
+ const mime=Buffer.from(JSON.parse(String(send.init!.body)).raw,'base64url').toString('utf8');
+ assert.match(mime,/Content-Type: multipart\/alternative;/);
+ const boundary=mime.match(/boundary="([^"]+)"/)![1];
+ const parts=mime.split('--'+boundary).slice(1,-1);
+ assert.equal(parts.length,2);
+ const decode=(part:string)=>Buffer.from(part.split('\r\n\r\n')[1].trim().replaceAll('\r\n',''),'base64').toString('utf8');
+ assert.match(parts[0],/Content-Type: text\/plain; charset=UTF-8/);
+ assert.match(parts[1],/Content-Type: text\/html; charset=UTF-8/);
+ assert.equal(decode(parts[0]),text);assert.equal(decode(parts[1]),html);
+ assert.ok(mime.endsWith('--'+boundary+'--\r\n'));
+});
+
+test('Resend receives both the HTML and plain-text versions of a formatted payment email',async()=>{
+ let body:any;
+ const http:typeof fetch=async(_input,init)=>{body=JSON.parse(String(init?.body));return response({id:'sent'});};
+ const provider=createProviders({...config,emailProvider:'resend',resendKey:'key',mailFrom:'doctor@example.com'},http);
+ await provider.sendMail('client@example.com','Payment details','Plain copy','formatted-payment','<p>Spaced copy</p>');
+ assert.equal(body.text,'Plain copy');assert.equal(body.html,'<p>Spaced copy</p>');
+});

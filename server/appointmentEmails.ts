@@ -50,3 +50,27 @@ export function practiceUpdate(booking: Booking, update: string, appUrl: string)
 export function appointmentConfirmationEmail(booking: Booking) {
   return `Dear ${booking.patientName},\n\nYour appointment is confirmed.\n\n${appointmentDetails(booking)}\n\n${booking.paymentStatus === 'paid' ? 'Your payment has been verified.\n\n' : ''}Join Google Meet at your scheduled time:\n${booking.meetingUrl}\n\nFor booking queries, contact WhatsApp at ${PRACTICE_WHATSAPP}.\n\nWarm regards,\nDr. Niva Jacob\nPsychiatrist | Sexologist | Therapist`;
 }
+
+const escapeEmailHtml = (value: string) => value.replace(/[&<>"']/g, character => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[character]!));
+
+export function paymentApprovalEmailHtml(booking: Booking) {
+  // Use the same copy as the plain-text version. Table-cell padding survives
+  // email clients that collapse paragraph margins or strip blank text lines.
+  const headings = new Set(['Payment Details', 'Payment & Appointment Confirmation']);
+  const rows = paymentApprovalEmail(booking).split('\n\n').map(paragraph => {
+    const lines = paragraph.split('\n');
+    let content: string;
+    let padding = '0 0 20px';
+    if (headings.has(paragraph)) {
+      padding = '10px 0 14px';
+      content = `<h2 style="margin:0;font-size:18px;line-height:1.5;font-weight:600;color:#332b27;">${escapeEmailHtml(paragraph)}</h2>`;
+    } else if (lines.some(line => line.startsWith('- '))) {
+      const title = lines.shift()!;
+      content = `<p style="margin:0 0 10px;font-weight:600;">${escapeEmailHtml(title)}</p><ul style="margin:0;padding:0 0 0 20px;">${lines.map(line => `<li style="margin:0;padding:0 0 6px;">${escapeEmailHtml(line.replace(/^- /, ''))}</li>`).join('')}</ul>`;
+    } else {
+      content = `<p style="margin:0;">${lines.map(line => line === 'Dr. Niva Jacob' ? `<strong>${escapeEmailHtml(line)}</strong>` : escapeEmailHtml(line)).join('<br>')}</p>`;
+    }
+    return `<tr><td style="padding:${padding};font-family:Arial,Helvetica,sans-serif;font-size:16px;line-height:1.7;color:#332b27;overflow-wrap:anywhere;">${content}</td></tr>`;
+  }).join('');
+  return `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"></head><body style="margin:0;padding:0;background-color:#ffffff;"><table role="presentation" width="100%" cellspacing="0" cellpadding="0" border="0"><tr><td align="center" style="padding:24px 16px;"><table role="presentation" width="100%" cellspacing="0" cellpadding="0" border="0" style="max-width:640px;text-align:left;">${rows}</table></td></tr></table></body></html>`;
+}

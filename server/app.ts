@@ -1,4 +1,4 @@
-import { PRACTICE_EMAIL, paymentApprovalEmail, practiceUpdate, appointmentConfirmationEmail } from './appointmentEmails';
+import { PRACTICE_EMAIL, paymentApprovalEmail, paymentApprovalEmailHtml, practiceUpdate, appointmentConfirmationEmail } from './appointmentEmails';
 import { calendarSlotStarts, calendarSlotMatches, isCalendarAvailability } from './calendarSlots';
 import { apiFirewall } from "./firewall";
 import {
@@ -1180,7 +1180,8 @@ export async function createApp(
         } else {
           let to = b?.patientEmail || payload.to,
             subject = "",
-            text = "";
+            text = "",
+            html: string | undefined;
           if (job.kind === "lookup_email") {
             const challenge = payload.challengeId ? await store.db.prepare("SELECT expires FROM lookup_codes WHERE id=?").get(payload.challengeId) : null;
             // Do not deliver old verification codes after setup/retry or redemption.
@@ -1200,6 +1201,7 @@ export async function createApp(
             requireValue(b.startMs > Date.now(), 409, "The approved appointment time has passed. Review before requesting payment.");
             subject = "Your appointment request is approved — payment details";
             text = paymentApprovalEmail(b);
+            html = paymentApprovalEmailHtml(b);
           } else if (job.kind === "decline_email") {
             subject = "Update on your appointment request";
             text =
@@ -1210,7 +1212,7 @@ export async function createApp(
             subject = "Your appointment is confirmed";
             text = appointmentConfirmationEmail(b!);
           } else throw new AppError(400, "Unknown job.");
-          await providers.sendMail(to, subject, text, "niva-job-" + job.id);
+          await providers.sendMail(to, subject, text, "niva-job-" + job.id, html);
         }
         await store.finishJob(job, "done");
       } catch (error) {

@@ -84,19 +84,26 @@ export function createProviders(config:Config, http:typeof fetch=fetch) {
     },
     createOrder:(booking:Pick<Booking,'fee'|'referenceNo'>)=>razorpay('orders',{method:'POST',body:JSON.stringify({amount:booking.fee*100,currency:'INR',receipt:booking.referenceNo})}),
     getPayment:(id:string)=>razorpay(`payments/${encodeURIComponent(id)}`),
-    async sendMail(to:string,subject:string,text:string,idempotencyKey:string) {
+    async sendMail(to:string,subject:string,text:string,idempotencyKey:string,html?:string) {
       requireValue(mailConfigured,503,'Email delivery is not configured yet.');
       if(config.emailProvider==='gmail') {
         requireValue(validMailbox(to)&&!/[\r\n]/.test(subject),400,'Invalid email message.');
         // Gmail needs RFC 2822 MIME encoded as base64url. A stable Message-ID helps
         // identify retries; Gmail does not promise idempotent delivery on timeout.
         const messageId=createHash('sha256').update(idempotencyKey).digest('hex');
-        const body=Buffer.from(text,'utf8').toString('base64').match(/.{1,76}/g)?.join('\r\n')||'';
-        const message=[`From: Niva Appointments <${config.gmailSender}>`,`To: ${to}`,`Subject: =?UTF-8?B?${Buffer.from(subject,'utf8').toString('base64')}?=`,`Date: ${new Date().toUTCString()}`,`Message-ID: <${messageId}@niva-appointments.local>`,'MIME-Version: 1.0','Content-Type: text/plain; charset=UTF-8','Content-Transfer-Encoding: base64','',body].join('\r\n');
+        const encodeBody=(body:string)=>Buffer.from(body,'utf8').toString('base64').match(/.{1,76}/g)?.join('\r\n')||'';
+        const boundary=`niva-${messageId}`;
+        const contentType=html ? `multipart/alternative; boundary="${boundary}"` : 'text/plain; charset=UTF-8';
+        const body=html ? [
+          `--${boundary}`, 'Content-Type: text/plain; charset=UTF-8', 'Content-Transfer-Encoding: base64', '', encodeBody(text),
+          `--${boundary}`, 'Content-Type: text/html; charset=UTF-8', 'Content-Transfer-Encoding: base64', '', encodeBody(html),
+          `--${boundary}--`, '',
+        ].join('\r\n') : encodeBody(text);
+        const message=[`From: Niva Appointments <${config.gmailSender}>`,`To: ${to}`,`Subject: =?UTF-8?B?${Buffer.from(subject,'utf8').toString('base64')}?=`,`Date: ${new Date().toUTCString()}`,`Message-ID: <${messageId}@niva-appointments.local>`,'MIME-Version: 1.0',`Content-Type: ${contentType}`,...(html?[]:['Content-Transfer-Encoding: base64']),'',body].join('\r\n');
         await json('https://gmail.googleapis.com/gmail/v1/users/me/messages/send',{method:'POST',headers:{Authorization:`Bearer ${await googleAccessToken()}`,'Content-Type':'application/json'},body:JSON.stringify({raw:Buffer.from(message,'utf8').toString('base64url')})});
         return;
       }
-      await json('https://api.resend.com/emails',{method:'POST',headers:{Authorization:`Bearer ${config.resendKey}`,'Content-Type':'application/json','Idempotency-Key':idempotencyKey},body:JSON.stringify({from:config.mailFrom,to:[to],subject,text})});
+      await json('https://api.resend.com/emails',{method:'POST',headers:{Authorization:`Bearer ${config.resendKey}`,'Content-Type':'application/json','Idempotency-Key':idempotencyKey},body:JSON.stringify({from:config.mailFrom,to:[to],subject,text,...(html?{html}:{})})});
     },
   };
 }
