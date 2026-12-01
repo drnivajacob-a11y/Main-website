@@ -20,7 +20,7 @@ export function createProviders(config:Config, http:typeof fetch=fetch) {
   async function json(url:string,init:RequestInit={},missingOkay=false) {
     const response=await http(url,{...init,redirect:'error',signal:AbortSignal.timeout(15_000)});
     if(init.method==='DELETE' && (response.status===404||response.status===204)) return {};
-    if(missingOkay && response.status===404)return null;
+    if(missingOkay && (response.status===404||response.status===410))return null;
     if(!response.ok) throw new AppError(502,`Provider request failed (${response.status}).`);
     return response.json() as Promise<any>;
   }
@@ -101,6 +101,15 @@ export function createProviders(config:Config, http:typeof fetch=fetch) {
       ]})});
     },
     getBookingEvent:(booking:Booking)=>google(`${calendarPath}/${encodeURIComponent(booking.calendarEventId||('b'+booking.id.replaceAll('-','')))}`,{},true) as Promise<CalendarEvent|null>,
+    async archiveBookingEvent(booking:Booking) {
+      const id=booking.calendarEventId||('b'+booking.id.replaceAll('-',''));
+      const path=`${calendarPath}/${encodeURIComponent(id)}`;
+      const event=await google(path,{},true) as CalendarEvent|null;
+      if(!event||event.status==='cancelled')return;
+      requireValue(event.extendedProperties?.private?.nivaBookingId===booking.id,409,'This calendar event is not owned by this booking. Review it in Google Calendar.');
+      // Test cleanup must not send cancellation emails or touch availability templates.
+      await google(path+'?sendUpdates=none',{method:'DELETE'});
+    },
     async syncBlock(block:{id:string;start:string;end:string},remove:boolean) {
       const id='a'+block.id.replaceAll('-','');
       if(remove){await google(`${calendarPath}/${id}`,{method:'DELETE'});return;}

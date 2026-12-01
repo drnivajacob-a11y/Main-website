@@ -1278,3 +1278,13 @@ test('Sheets outage preserves verified payment, Calendar confirmation and retrya
   assert.equal((await f.store.db.prepare("SELECT status FROM jobs WHERE kind='sheets_payment'").get())!.status,'done');
  }finally{await f.close();}
 });
+
+test('test-booking archive requires authenticated staff and an explicit matching confirmation',async()=>{
+ const f=await fixture();
+ try {
+  const path='/admin/test-bookings/test-id/archive';
+  assert.equal((await f.request(path,'POST',{referenceNo:'APT-TEST',confirmation:'ARCHIVE TEST APT-TEST'})).status,401);
+  await f.login();
+  assert.equal((await f.request(path,'POST',{referenceNo:'APT-TEST'})).status,400);
+ } finally {await f.close();}
+});

@@ -171,3 +171,19 @@ test('Sheets adapter fails closed for unpaid bookings, missing connection and ch
  await assert.rejects(api.syncPaymentRegister(b),/verified payments/);assert.equal(reads,0);
  await assert.rejects(api.syncPaymentRegister({...b,paymentStatus:'paid',paymentVerifiedAt:'2026-12-01T06:00:00Z'}),/headers have changed/);assert.equal(writes,0);
 });
+
+test('test cleanup deletes only booking-owned Calendar events without sending emails',async()=>{
+ const booking={id:'12345678-1234-1234-1234-123456789abc',calendarEventId:'event-1'} as any;
+ let owner='different-booking';let gone=false;const deletes:string[]=[];
+ const http:typeof fetch=async(input,init:RequestInit={})=>{
+  const url=String(input);
+  if(url.includes('oauth2.googleapis.com'))return response({access_token:'a',expires_in:3600});
+  if(init.method==='DELETE'){deletes.push(url);gone=true;return new Response(null,{status:204});}
+  if(gone)return new Response(null,{status:410});
+  return response({id:'event-1',extendedProperties:{private:{nivaBookingId:owner}}});
+ };
+ const providers=createProviders(config,http);
+ await assert.rejects(providers.archiveBookingEvent(booking),/not owned/);assert.equal(deletes.length,0);
+ owner=booking.id;await providers.archiveBookingEvent(booking);await providers.archiveBookingEvent(booking);
+ assert.equal(deletes.length,1);assert.ok(deletes[0].endsWith('/event-1?sendUpdates=none'));
+});

@@ -57,9 +57,6 @@ export const PatientFooter: React.FC = () => {
                 </a>
               </li>
               <li>
-                <a href="/privacy.html" className="hover:text-[#FAF7F0]">Privacy Policy</a>
-              </li>
-              <li>
                 <a href="/policies.html" className="hover:text-[#FAF7F0]">Consultation Policies</a>
               </li>
               <li>

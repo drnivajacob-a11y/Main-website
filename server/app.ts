@@ -1,4 +1,5 @@
 import {paymentRegisterRecord, type PaymentRegisterRecord} from './paymentRegister';
+import { archiveTestBooking, archiveTestRegistration } from './archiveTestBooking';
 import { PRACTICE_EMAIL, paymentApprovalEmail, paymentApprovalEmailHtml, practiceUpdate, appointmentConfirmationEmail, appointmentConfirmationEmailHtml } from './appointmentEmails';
 import { calendarSlotStarts, calendarSlotMatches, isCalendarAvailability } from './calendarSlots';
 import { apiFirewall } from "./firewall";
@@ -726,6 +727,25 @@ export async function createApp(
     asyncRoute(async (_req, res) =>
       res.json({ appointments: (await store.list()).map(publicBooking) }),
     ),
+  );
+  app.post(
+    "/api/admin/test-event-registrations/:id/archive",
+    admin,
+    asyncRoute(async (req,res)=>{
+      const id=String(req.params.id);
+      requireValue(safeId(id)&&req.body.confirmation===`ARCHIVE TEST ${id}`,400,'Explicit test-registration confirmation is required.');
+      res.json(await archiveTestRegistration(store,id));
+    }),
+  );
+  app.post(
+    "/api/admin/test-bookings/:id/archive",
+    admin,
+    asyncRoute(async (req,res)=>{
+      const id=String(req.params.id),reference=req.body.referenceNo;
+      requireValue(safeId(id)&&typeof reference==='string'&&/^APT-[A-Z0-9]+$/.test(reference),400,'Enter a valid booking reference.');
+      requireValue(req.body.confirmation===`ARCHIVE TEST ${reference}`,400,'Explicit test-booking confirmation is required.');
+      res.json(await archiveTestBooking(store,providers,id,reference));
+    }),
   );
   app.post(
     "/api/admin/appointments/:id/decision",

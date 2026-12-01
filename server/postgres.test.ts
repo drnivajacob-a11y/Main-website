@@ -1,3 +1,5 @@
+import {archiveTestBooking} from './archiveTestBooking';
+import {createProviders} from './providers';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { randomBytes } from 'node:crypto';
@@ -98,7 +100,7 @@ test('Postgres creates the schema and shares encrypted records, settings and ses
     assert.match(retry, /^enc:v1:/);
     assert.deepEqual(second.decode(retry), { accessToken: 'private-token', appointmentId: 'shared' });
     const tables = await second.db.prepare("SELECT table_name FROM information_schema.tables WHERE table_schema='public'").all();
-    assert.deepEqual(tables.map(row => row.table_name).sort(), ['access_grants', 'audit', 'bookings', 'event_registrations', 'idempotency', 'jobs', 'lookup_codes', 'rate_limits', 'sessions', 'settings']);
+    assert.deepEqual(tables.map(row => row.table_name).sort(), ['access_grants', 'archived_test_records', 'audit', 'bookings', 'event_registrations', 'idempotency', 'jobs', 'lookup_codes', 'rate_limits', 'sessions', 'settings']);
     await assert.rejects(f.instance(randomBytes(32).toString('hex')));
   } finally { await f.close(); }
 });
@@ -171,4 +173,17 @@ test('Postgres binds values without changing literal question marks or interpret
     assert.equal((await store.get('bound-input'))!.patientName, name);
     assert.equal((await store.list()).length, 1);
   } finally { await f.close(); }
+});
+
+test('Postgres test-booking cleanup is durable across instances and preserves encrypted recovery',async()=>{
+ const f=await fixture();
+ try {
+  const first=await f.instance();const b={...booking('cleanup'),calendarStatus:'waiting_approval' as const};
+  await first.put(b);await first.job('practice_email',b.id,{});
+  await archiveTestBooking(first,createProviders({production:false,appUrl:'http://localhost:3000',adminPassword:'test-password-long',databasePath:':memory:'}),b.id,b.referenceNo);
+  const second=await f.instance();assert.equal(await second.get(b.id),undefined);
+  assert.equal((await second.db.prepare('SELECT * FROM jobs WHERE booking_id=?').all(b.id)).length,0);
+  const row=await second.db.prepare('SELECT data FROM archived_test_records WHERE id=?').get(b.id);
+  assert.match(row!.data,/^enc:v1:/);assert.equal(second.decode<any>(row!.data).booking.id,b.id);
+ } finally {await f.close();}
 });

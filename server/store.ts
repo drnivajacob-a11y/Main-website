@@ -37,6 +37,7 @@ export class Store {
     await this.db.transaction(async () => {
       await this.db.exec(`
         CREATE TABLE IF NOT EXISTS bookings(id TEXT PRIMARY KEY, access_hash TEXT UNIQUE NOT NULL, start_ms BIGINT NOT NULL, end_ms BIGINT NOT NULL, data TEXT NOT NULL);
+        CREATE TABLE IF NOT EXISTS archived_test_records(id TEXT PRIMARY KEY,data TEXT NOT NULL,archived_at TEXT NOT NULL);
         CREATE INDEX IF NOT EXISTS booking_time ON bookings(start_ms,end_ms);
         CREATE TABLE IF NOT EXISTS sessions(token_hash TEXT PRIMARY KEY, expires BIGINT NOT NULL);
         CREATE TABLE IF NOT EXISTS settings(key TEXT PRIMARY KEY,value TEXT NOT NULL);
