@@ -1,10 +1,12 @@
 import { createHash, createHmac, timingSafeEqual } from 'node:crypto';
 import type { Booking } from './store';
+import {PAYMENT_REGISTER_HEADERS, paymentRegisterCells, type PaymentRegisterRecord} from './paymentRegister';
 export type Config = {
   encryptionKey?:string; gatewaySecret?:string; enablePayments?:boolean; enableCalendar?:boolean; enableEmail?:boolean; calendarSlots?:boolean;
   appUrl: string; adminPassword: string; production: boolean; databasePath: string;
   razorpayKey?: string; razorpaySecret?: string; webhookSecret?: string;
   resendKey?: string; mailFrom?: string; emailProvider?: 'gmail'|'resend'; gmailSender?: string;
+  enableSheets?: boolean; paymentSpreadsheetId?: string; paymentSheetId?: number;
   calendarId?: string; googleClientId?: string; googleClientSecret?: string; googleRefreshToken?: string;
 };
 export class AppError extends Error { constructor(public status:number,message:string){super(message);} }
@@ -28,6 +30,7 @@ export function createProviders(config:Config, http:typeof fetch=fetch) {
   const mailConfigured=config.enableEmail!==false&&(config.emailProvider==='gmail'
     ? googleConfigured&&!!config.gmailSender&&validMailbox(config.gmailSender)
     : !!(config.resendKey&&config.mailFrom));
+  const sheetsConfigured=!!(config.enableSheets && googleConfigured && /^[a-zA-Z0-9_-]+$/.test(config.paymentSpreadsheetId||'') && Number.isInteger(config.paymentSheetId) && config.paymentSheetId!>=0);
   let googleToken={value:'',expires:0};
   async function googleAccessToken() {
     requireValue(googleConfigured,503,'Google authorization is not configured yet.');
@@ -73,7 +76,30 @@ export function createProviders(config:Config, http:typeof fetch=fetch) {
     return json(`https://api.razorpay.com/v1/${path}`,{...init,headers:{'Content-Type':'application/json',Authorization:'Basic '+Buffer.from(`${config.razorpayKey}:${config.razorpaySecret}`).toString('base64')}});
   }
   return {
-    calendarConfigured,paymentConfigured,mailConfigured,listEvents,busy,syncBooking,
+    calendarConfigured,paymentConfigured,mailConfigured,sheetsConfigured,listEvents,busy,syncBooking,
+    async syncPaymentRegister(booking:PaymentRegisterRecord) {
+      requireValue(sheetsConfigured,503,'The payment register is not connected to Google Sheets yet.');
+      requireValue(booking.paymentStatus==='paid' && !!booking.paymentVerifiedAt && Number.isFinite(Date.parse(booking.paymentVerifiedAt)),409,'Only verified payments can be written to the register.');
+      const base=`https://sheets.googleapis.com/v4/spreadsheets/${config.paymentSpreadsheetId}`;
+      const request=async(suffix:string,init:RequestInit={})=>json(base+suffix,{...init,headers:{Authorization:`Bearer ${await googleAccessToken()}`,'Content-Type':'application/json'}});
+      const marker={metadataKey:'niva_verified_payment',metadataValue:createHash('sha256').update(booking.id).digest('hex'),visibility:'DOCUMENT'};
+      const matched=await request('/developerMetadata:search',{method:'POST',body:JSON.stringify({dataFilters:[{developerMetadataLookup:marker}]})});
+      if(matched.matchedDeveloperMetadata?.length)return;
+      const meta=await request('?fields=sheets(properties(sheetId,title))');
+      const sheet=meta.sheets?.find((s:any)=>s.properties.sheetId===config.paymentSheetId)?.properties;
+      requireValue(sheet,409,'The payment register tab is missing. Staff setup is required.');
+      const range=`'${sheet.title.replaceAll("'","''")}'!A1:N1`;
+      const header=await request('/values/'+encodeURIComponent(range));
+      requireValue(JSON.stringify(header.values?.[0])===JSON.stringify(PAYMENT_REGISTER_HEADERS),409,'Payment register headers have changed. Review the register before retrying.');
+      // The caller holds the durable database transaction lock. Insert, values and
+      // retry marker are one atomic Google request, including timeout-after-commit.
+      await request(':batchUpdate',{method:'POST',body:JSON.stringify({requests:[
+        {insertDimension:{range:{sheetId:config.paymentSheetId,dimension:'ROWS',startIndex:1,endIndex:2},inheritFromBefore:false}},
+        {updateCells:{start:{sheetId:config.paymentSheetId,rowIndex:1,columnIndex:0},rows:[{values:paymentRegisterCells(booking)}],fields:'userEnteredValue,userEnteredFormat'}},
+        {createDeveloperMetadata:{developerMetadata:{...marker,location:{dimensionRange:{sheetId:config.paymentSheetId,dimension:'ROWS',startIndex:1,endIndex:2}}}}},
+        {autoResizeDimensions:{dimensions:{sheetId:config.paymentSheetId,dimension:'ROWS',startIndex:1,endIndex:2}}},
+      ]})});
+    },
     getBookingEvent:(booking:Booking)=>google(`${calendarPath}/${encodeURIComponent(booking.calendarEventId||('b'+booking.id.replaceAll('-','')))}`,{},true) as Promise<CalendarEvent|null>,
     async syncBlock(block:{id:string;start:string;end:string},remove:boolean) {
       const id='a'+block.id.replaceAll('-','');

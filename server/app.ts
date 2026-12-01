@@ -1,3 +1,4 @@
+import {paymentRegisterRecord, type PaymentRegisterRecord} from './paymentRegister';
 import { PRACTICE_EMAIL, paymentApprovalEmail, paymentApprovalEmailHtml, practiceUpdate, appointmentConfirmationEmail, appointmentConfirmationEmailHtml } from './appointmentEmails';
 import { calendarSlotStarts, calendarSlotMatches, isCalendarAvailability } from './calendarSlots';
 import { apiFirewall } from "./firewall";
@@ -223,6 +224,7 @@ export async function createApp(
       calendarConnected: providers.calendarConfigured,
       paymentsConnected: providers.paymentConfigured,
       emailConnected: providers.mailConfigured,
+      sheetsConnected: providers.sheetsConfigured,
     }),
   );
   app.post(
@@ -790,6 +792,7 @@ export async function createApp(
         booking!.calendarStatus = "queued";
         await store.put(booking!);
         await store.audit(id, "manual_payment_verified");
+        await store.job("sheets_payment", id, {booking:paymentRegisterRecord(booking!)});
         await store.job("calendar_booking", id, {});
         await store.db.prepare("UPDATE jobs SET status='pending',next_run=0,last_error=NULL WHERE kind='calendar_booking' AND booking_id=? AND status IN ('blocked','failed')").run(id);
         await store.job("practice_email", id, { update: "Payment verified by the admin. Calendar confirmation and the Google Meet link are being prepared." }, `practice_payment_verified:${id}`);
@@ -797,6 +800,7 @@ export async function createApp(
       res.json({ appointment: publicBooking((await store.get(id))!) });
     }),
   );
+  app.get("/api/admin/payment-register",admin,asyncRoute(async(_req,res)=>res.json({configured:providers.sheetsConfigured,...(providers.sheetsConfigured?{url:`https://docs.google.com/spreadsheets/d/${config.paymentSpreadsheetId}/edit#gid=${config.paymentSheetId}`}:{})})));
   app.get(
     "/api/admin/jobs",
     admin,
@@ -1181,6 +1185,13 @@ export async function createApp(
             await store.job("confirmation_email", fresh.id, {});
             await store.job("practice_email", fresh.id, { update: "Appointment confirmed in Google Calendar. The Google Meet link is ready and the client confirmation email is queued." }, `practice_confirmed:${fresh.id}`);
           });
+        } else if (job.kind === "sheets_payment") {
+          const record=payload.booking as PaymentRegisterRecord;
+          requireValue(record?.id===job.bookingId && record.paymentStatus==='paid' && !!record.paymentVerifiedAt,409,'The payment register record needs staff review.');
+          // Serialize across Vercel instances; provider retry tags prevent duplicate
+          // rows if Google committed before a timeout or a worker restarted.
+          await store.transaction(async()=>{await providers.syncPaymentRegister(record);await store.finishJob(job,"done");});
+          continue;
         } else if (job.kind === "weekday_sync") {
           await store.transaction(async()=>{
             const closed=await store.setting<string[]>("closedWeekdays");

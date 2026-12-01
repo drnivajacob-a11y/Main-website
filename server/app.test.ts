@@ -54,6 +54,8 @@ async function fixture(
     calendarConfigured: options.calendar ?? false,
     paymentConfigured: options.payments ?? true,
     mailConfigured: true,
+    sheetsConfigured: true,
+    syncPaymentRegister: async () => {},
     busy: async () => [],
     listEvents: async () => [],
     getBookingEvent: async (b:any)=>({id:b.calendarEventId,start:{dateTime:new Date(b.startMs).toISOString()},end:{dateTime:new Date(b.endMs).toISOString()},hangoutLink:b.meetingUrl}),
@@ -1243,5 +1245,36 @@ test('failed weekday Calendar sync keeps the website closed and retries using th
   const applied:boolean[]=[];f.providers.syncClosedWeekday=async(_day,closed)=>{applied.push(closed);};
   await f.request('/admin/jobs/retry','POST',{});await f.runJobs();
   assert.ok(applied.length>=1&&applied.every(value=>value===false));
+ }finally{await f.close();}
+});
+
+test('payment verification queues one encrypted Sheets snapshot with original IST-log source timestamp',async()=>{
+ const f=await fixture({calendar:true});try{
+  const entries:any[]=[];f.providers.syncPaymentRegister=async record=>{entries.push(record);};
+  assert.equal((await f.request('/admin/payment-register')).status,401);
+  const booked=await f.book(),id=booked.value.appointment.id;
+  await f.login();await f.request(`/admin/appointments/${id}/decision`,'POST',{decision:'approve'});
+  assert.equal((await f.store.db.prepare("SELECT COUNT(*) AS n FROM jobs WHERE kind='sheets_payment'").get())!.n,0);
+  const results=await Promise.all([1,2].map(()=>f.request(`/admin/appointments/${id}/confirm-payment`,'POST',{paymentVerified:true})));
+  assert.ok(results.every(r=>r.status===200));
+  const b=(await f.store.get(id))!;
+  const jobs=await f.store.db.prepare("SELECT * FROM jobs WHERE kind='sheets_payment'").all();assert.equal(jobs.length,1);assert.ok(jobs[0].payload.startsWith('enc:'));
+  const snapshot=f.store.decode<any>(jobs[0].payload).booking;
+  assert.equal(snapshot.dateOfBirth,'1994-05-17');assert.equal(snapshot.preferredLanguage,'English');assert.equal(snapshot.paymentVerifiedAt,b.paymentVerifiedAt);
+  assert.equal(snapshot.accessHash,undefined);assert.equal(snapshot.meetingUrl,undefined);
+  await f.runJobs();await f.runJobs();assert.equal(entries.length,1);assert.equal(entries[0].paymentVerifiedAt,b.paymentVerifiedAt);
+ }finally{await f.close();}
+});
+
+test('Sheets outage preserves verified payment, Calendar confirmation and retryable register snapshot',async()=>{
+ const f=await fixture({calendar:true});try{
+  f.providers.syncPaymentRegister=async()=>{throw new AppError(503,'The payment register is not connected to Google Sheets yet.');};
+  const booked=await f.book(),id=booked.value.appointment.id;await f.login();
+  await f.request(`/admin/appointments/${id}/decision`,'POST',{decision:'approve'});await f.request(`/admin/appointments/${id}/confirm-payment`,'POST',{paymentVerified:true});
+  await f.runJobs();const b=(await f.store.get(id))!;assert.equal(b.paymentStatus,'paid');assert.equal(b.calendarStatus,'synced');assert.ok(b.meetingUrl);
+  const job=(await f.store.db.prepare("SELECT * FROM jobs WHERE kind='sheets_payment'").get())!;assert.equal(job.status,'blocked');
+  let logged=0;f.providers.syncPaymentRegister=async record=>{logged++;assert.equal(record.paymentVerifiedAt,b.paymentVerifiedAt);};
+  await f.request('/admin/jobs/retry','POST',{});await f.runJobs();assert.equal(logged,1);
+  assert.equal((await f.store.db.prepare("SELECT status FROM jobs WHERE kind='sheets_payment'").get())!.status,'done');
  }finally{await f.close();}
 });

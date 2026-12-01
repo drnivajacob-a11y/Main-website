@@ -139,3 +139,35 @@ test('weekday blocks create one IST recurrence, unblock safely and restore a can
  const id=event.id;await provider.syncClosedWeekday('Tuesday',false,'2026-11-30');assert.equal(event.status,'cancelled');
  await provider.syncClosedWeekday('Tuesday',true,'2026-11-30');assert.equal(writes.at(-1)!.method,'PUT');assert.equal(event.status,'confirmed');assert.equal(event.id,id);
 });
+
+test('Sheets payment log is atomic and retry-safe after a committed request times out',async()=>{
+ const {PAYMENT_REGISTER_HEADERS}=await import('./paymentRegister');let inserted=false,writes=0;let written:any;
+ const booking={id:'private-booking-id',referenceNo:'APT-TEST',patientName:'=HYPERLINK("evil")',patientEmail:'sample@example.com',patientPhone:'+919876543210',dateOfBirth:'1994-05-17',preferredLanguage:'Malayalam',serviceId:'consultation',consultingFor:'Consultation',durationMin:20,fee:1500,startMs:Date.parse('2026-12-03T11:30:00+05:30'),createdAt:'2026-12-01T06:00:00Z',paymentVerifiedAt:'2026-12-01T07:45:30Z',paymentStatus:'paid',reason:'=IMPORTDATA("evil")'} as any;
+ const http:typeof fetch=async(input,init:RequestInit={})=>{
+  const url=String(input);
+  if(url.includes('oauth2.googleapis.com'))return response({access_token:'a',expires_in:3600});
+  if(url.endsWith('/developerMetadata:search'))return response({matchedDeveloperMetadata:inserted?[{developerMetadata:{}}]:[]});
+  if(url.endsWith(':batchUpdate')){writes++;written=JSON.parse(String(init.body));inserted=true;throw new Error('Timeout after commit');}
+  if(url.includes('/values/'))return response({values:[PAYMENT_REGISTER_HEADERS]});
+  return response({sheets:[{properties:{sheetId:7,title:'Payments'}}]});
+ };
+ const api=createProviders({...config,enableSheets:true,paymentSpreadsheetId:'private-register',paymentSheetId:7},http);
+ await assert.rejects(api.syncPaymentRegister(booking),/Timeout/);await api.syncPaymentRegister(booking);assert.equal(writes,1);
+ assert.equal(written.requests[0].insertDimension.range.startIndex,1);
+ const cells=written.requests[1].updateCells.rows[0].values;
+ assert.deepEqual(cells[1].userEnteredValue,{stringValue:booking.patientName});assert.deepEqual(cells[13].userEnteredValue,{stringValue:booking.reason});
+ assert.deepEqual(cells[3].userEnteredValue,{stringValue:'+919876543210'});assert.equal(cells[8].userEnteredValue.numberValue,1500);
+ const paymentDate=new Date((cells[11].userEnteredValue.numberValue-25569)*86400000).toISOString();assert.ok(paymentDate.startsWith('2026-12-01T13:15:30'));
+ assert.equal(written.requests[2].createDeveloperMetadata.developerMetadata.visibility,'DOCUMENT');
+ assert.ok(!JSON.stringify(written).includes('accessHash'));
+});
+
+test('Sheets adapter fails closed for unpaid bookings, missing connection and changed register headers',async()=>{
+ const {PAYMENT_REGISTER_HEADERS}=await import('./paymentRegister');let writes=0,reads=0;
+ const http:typeof fetch=async(input,init:RequestInit={})=>{reads++;const url=String(input);if(url.includes('oauth2.googleapis.com'))return response({access_token:'a',expires_in:3600});if(url.endsWith('developerMetadata:search'))return response({});if(url.includes('/values/'))return response({values:[[...PAYMENT_REGISTER_HEADERS].reverse()]});if(url.endsWith(':batchUpdate'))writes++;return response({sheets:[{properties:{sheetId:0,title:'Payments'}}]});};
+ const b={id:'a',paymentStatus:'pending'} as any;
+ await assert.rejects(createProviders(config,http).syncPaymentRegister(b),/not connected/);assert.equal(reads,0);
+ const api=createProviders({...config,enableSheets:true,paymentSpreadsheetId:'register',paymentSheetId:0},http);
+ await assert.rejects(api.syncPaymentRegister(b),/verified payments/);assert.equal(reads,0);
+ await assert.rejects(api.syncPaymentRegister({...b,paymentStatus:'paid',paymentVerifiedAt:'2026-12-01T06:00:00Z'}),/headers have changed/);assert.equal(writes,0);
+});
