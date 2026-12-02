@@ -31,7 +31,7 @@ export const PAGE_METADATA = {
   },
   cancellation: {
     title: 'Cancellation & Rescheduling | Dr. Niva Jacob',
-    description: 'How to contact Dr. Niva Jacob’s practice to cancel or reschedule an online appointment and confirm changes to your booking.',
+    description: 'Dr. Niva Jacob’s 36-hour cancellation and no-show policy, one free reschedule with more than 36 hours’ notice, and fees for further changes.',
     path: '/cancellation-rescheduling.html',
     private: false,
   },

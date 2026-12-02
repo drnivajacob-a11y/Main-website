@@ -1,5 +1,6 @@
 import {useEffect, useRef, useState} from 'react';
 import {X} from 'lucide-react';
+import {CANCELLATION_POLICY_SUMMARY} from '../../utils/bookingPolicies';
 
 export function BookingPolicyDialog({onAcknowledge, onDismiss}: {
   onAcknowledge: () => void;
@@ -32,6 +33,10 @@ export function BookingPolicyDialog({onAcknowledge, onDismiss}: {
       <div className="booking-policy-copy">
         <p>Before booking, please note that all consultations are conducted exclusively online through Google Meet video calls. No in-person consultations are available.</p>
         <p>Online consultations are subject to clinical suitability and may not be appropriate for every situation. This service does not provide emergency or crisis care.</p>
+        <section className="booking-policy-change-note" aria-label="Cancellation and rescheduling">
+          <h3>Cancellation &amp; rescheduling</h3>
+          {CANCELLATION_POLICY_SUMMARY.map(paragraph=><p key={paragraph}>{paragraph}</p>)}
+        </section>
         <p>By booking an appointment, you acknowledge the online nature of the service and agree to the applicable <a href="/policies.html" target="_blank" rel="noreferrer">consultation</a>, <a href="/privacy.html" target="_blank" rel="noreferrer">privacy</a>, <a href="/cancellation-rescheduling.html" target="_blank" rel="noreferrer">cancellation</a> and <a href="/policies.html#clinical-suitability" target="_blank" rel="noreferrer">professional policies</a>.</p>
       </div>
       <form onSubmit={event => {event.preventDefault(); if (accepted) onAcknowledge();}}>

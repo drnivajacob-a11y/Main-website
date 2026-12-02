@@ -45,7 +45,7 @@ test('final confirmation HTML preserves spacing, copy and safe clickable Meet li
  const booking={...base,status:'confirmed' as const,paymentStatus:'paid' as const,meetingUrl:'https://meet.google.com/sample-link'};
  const html=appointmentConfirmationEmailHtml(booking);
  const normalize=(text:string)=>text.replace(/\s+/g,' ').trim();
- assert.equal(normalize(html.replace(/<[^>]*>/g,' ')),normalize(appointmentConfirmationEmail(booking)));
+ assert.equal(normalize(html.replace(/<[^>]*>/g,' ').replace(/&amp;/g,'&')),normalize(appointmentConfirmationEmail(booking)));
  assert.ok(html.includes('padding:0 0 20px'));
  assert.ok(html.includes('href="https://meet.google.com/sample-link"'));
  const unsafe=appointmentConfirmationEmailHtml({...booking,patientName:'<script>bad</script>',meetingUrl:'javascript:alert(1)'});

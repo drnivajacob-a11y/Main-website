@@ -1,9 +1,11 @@
 import type { Booking } from './store';
+import {CANCELLATION_POLICY_SUMMARY} from '../src/utils/bookingPolicies';
 
 export const PRACTICE_EMAIL = 'drnivajacob@gmail.com';
 export const PRACTICE_WHATSAPP = '+91 77365 08553';
 const fee = (booking: Booking) => new Intl.NumberFormat('en-IN', {style: 'currency', currency: 'INR', maximumFractionDigits: 0}).format(booking.fee);
 export const appointmentDetails = (booking: Booking) => `${booking.consultingFor || 'Consultation'} · ${booking.durationMin} minutes · ${fee(booking)}\nDate: ${booking.date} at ${booking.time} IST\nReference: ${booking.referenceNo}`;
+const cancellationReminder = `Cancellation & Rescheduling\n\n${CANCELLATION_POLICY_SUMMARY.join('\n\n')}`;
 
 export function paymentApprovalEmail(booking: Booking) {
   const consultation = booking.serviceId === 'consultation';
@@ -34,6 +36,8 @@ Your appointment will be confirmed upon receipt and verification of payment. The
 
 Please note that your ${label} slot will be reserved only upon payment confirmation.
 
+${cancellationReminder}
+
 If you have any queries regarding your booking, feel free to reach out via WhatsApp at ${PRACTICE_WHATSAPP}.
 
 Looking forward to speaking with you.
@@ -48,7 +52,7 @@ export function practiceUpdate(booking: Booking, update: string, appUrl: string)
   return `${update}\n\n${appointmentDetails(booking)}\n\nClient: ${booking.patientName}\nEmail: ${booking.patientEmail}\nPhone: ${booking.patientPhone}\n\nReview in your dashboard: ${appUrl.replace(/\/$/, '')}/portal`;
 }
 export function appointmentConfirmationEmail(booking: Booking) {
-  return `Dear ${booking.patientName},\n\nYour appointment is confirmed.\n\n${appointmentDetails(booking)}\n\n${booking.paymentStatus === 'paid' ? 'Your payment has been verified.\n\n' : ''}Join Google Meet at your scheduled time:\n${booking.meetingUrl}\n\nFor booking queries, contact WhatsApp at ${PRACTICE_WHATSAPP}.\n\nWarm regards,\nDr. Niva Jacob\nPsychiatrist | Sexologist | Therapist`;
+  return `Dear ${booking.patientName},\n\nYour appointment is confirmed.\n\n${appointmentDetails(booking)}\n\n${booking.paymentStatus === 'paid' ? 'Your payment has been verified.\n\n' : ''}Join Google Meet at your scheduled time:\n${booking.meetingUrl}\n\n${cancellationReminder}\n\nFor booking queries, contact WhatsApp at ${PRACTICE_WHATSAPP}.\n\nWarm regards,\nDr. Niva Jacob\nPsychiatrist | Sexologist | Therapist`;
 }
 
 const escapeEmailHtml = (value: string) => value.replace(/[&<>"']/g, character => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[character]!));
@@ -62,7 +66,7 @@ export function appointmentConfirmationEmailHtml(booking: Booking) {
 function appointmentEmailHtml(text: string) {
   // Use the same copy as the plain-text version. Table-cell padding survives
   // email clients that collapse paragraph margins or strip blank text lines.
-  const headings = new Set(['Payment Details', 'Payment & Appointment Confirmation']);
+  const headings = new Set(['Payment Details', 'Payment & Appointment Confirmation', 'Cancellation & Rescheduling']);
   const rows = text.split('\n\n').map(paragraph => {
     const lines = paragraph.split('\n');
     let content: string;

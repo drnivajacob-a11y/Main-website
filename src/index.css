@@ -938,6 +938,10 @@
 .booking-policy-copy p:last-child { margin-bottom: 0; }
 .booking-policy-copy a { color: #655439; text-decoration: underline; text-decoration-thickness: 1px; text-underline-offset: 3px; }
 .booking-policy-copy a:hover { color: #332b27; }
+.booking-policy-change-note { margin: 20px 0; padding: 16px 18px; border: 1px solid #e8dfcd; border-radius: 12px; background: #f6f2e8; }
+.booking-policy-change-note h3 { margin: 0 0 10px; color: #514535; font-size: 12px; line-height: 1.6; font-weight: 600; }
+.booking-policy-copy .booking-policy-change-note p { font-size: 12px; margin-bottom: 10px; }
+.booking-policy-copy .booking-policy-change-note p:last-child { margin-bottom: 0; }
 .booking-policy-dialog form { border-top: 1px solid #ece4d5; padding-top: 20px; margin-top: 22px; }
 .booking-page .booking-policy-dialog .booking-policy-agreement { display: flex; gap: 10px; align-items: flex-start; font-size: 11px; line-height: 1.8; color: #71675c; cursor: pointer; }
 .booking-page .booking-policy-dialog input[type=checkbox] { flex: 0 0 16px; width: 16px; height: 16px; margin: 2px 0 0; accent-color: #69583b; cursor: pointer; }
