@@ -7,7 +7,7 @@ import { HandDrawnCurl } from '../common/OrganicMotifs';
 const FAQS = [
   {
     q: 'What is the difference between a Consultation and Therapy?',
-    a: 'A Consultation (20 minutes · ₹1,500) is a focused preliminary assessment to understand what you are experiencing, evaluate clinical symptoms, and determine the optimal care direction. Therapy sessions (50–75 minutes) provide ongoing, deep psychotherapeutic work for anxiety, attachment patterns, relational conflict, or psychosexual health.',
+    a: 'A Consultation (20 minutes) is a focused preliminary assessment to understand what you are experiencing, evaluate clinical symptoms, and determine the optimal care direction. Therapy sessions (50–75 minutes) provide ongoing, deep psychotherapeutic work for anxiety, attachment patterns, relational conflict, or psychosexual health.',
   },
   {
     q: 'How does an online sexology consultation work? Is there any physical examination?',

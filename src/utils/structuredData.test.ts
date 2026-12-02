@@ -16,11 +16,10 @@ test('doctor identity and every offer match the visible service catalogue withou
     const service = services.find(node => node['@id'] === `https://practice.example/#service-${source.id}`)!;
     const offer = offers.find(node => node['@id'] === `https://practice.example/#offer-${source.id}`)!;
     assert.ok('description' in service);
-    assert.ok('price' in offer && 'priceCurrency' in offer && 'description' in offer);
+    assert.ok('description' in offer);
     assert.equal(service.name, source.name);
     assert.equal(service.description, source.description);
-    assert.equal(offer.price, source.fee);
-    assert.equal(offer.priceCurrency, 'INR');
+    assert.ok(!('price' in offer) && !('priceCurrency' in offer));
     assert.equal(offer.description, `${source.durationMin} minutes · Online`);
   }
   const json = structuredDataJson('https://practice.example');

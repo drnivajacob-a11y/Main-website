@@ -48,7 +48,6 @@ export function publicStructuredData(origin: string) {
         },
         {
           '@type': 'Offer', '@id': id(offerId(service.id)),
-          price: service.fee, priceCurrency: 'INR',
           description: `${service.durationMin} minutes · Online`,
           url: id(serviceId(service.id)), itemOffered: reference(serviceId(service.id)),
         },

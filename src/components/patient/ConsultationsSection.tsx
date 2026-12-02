@@ -66,9 +66,6 @@ export const ConsultationsSection: React.FC = () => {
                 <span className="text-xs sm:text-sm font-medium text-[#FAF7F0]/60 uppercase tracking-wider">
                   {CONSULTATION.durationMin} minutes
                 </span>
-                <span className="text-3xl sm:text-4xl font-semibold text-[#F1E3A6]">
-                  {CONSULTATION.formattedFee}
-                </span>
               </div>
             </div>
 
@@ -133,9 +130,6 @@ export const ConsultationsSection: React.FC = () => {
                     <div className="flex items-center justify-between sm:justify-end gap-4 pl-8 sm:pl-0 shrink-0 font-mono-tabular">
                       <span className="text-xs text-[#FAF7F0]/50">
                         {item.durationMin} minutes
-                      </span>
-                      <span className="text-xl sm:text-2xl font-semibold text-[#FAF7F0]">
-                        {item.formattedFee}
                       </span>
                       <button type="button" aria-label={`Details for ${item.name}`} aria-expanded={isOpen} aria-controls={`therapy-details-${item.id}`} onClick={e=>{e.stopPropagation();setActiveRow(isOpen?null:idx);}} className={`w-11 h-11 sm:w-8 sm:h-8 shrink-0 rounded-full border border-[#FAF7F0]/20 flex items-center justify-center transition-all duration-300 ${
                         isOpen ? 'rotate-45 border-[#F1E3A6] text-[#F1E3A6]' : 'text-[#FAF7F0]/50'
