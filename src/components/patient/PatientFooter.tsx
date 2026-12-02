@@ -10,7 +10,7 @@ export const PatientFooter: React.FC = () => {
         {/* Main Footer Header */}
         <div className="space-y-4">
           <h2 className="font-editorial text-4xl sm:text-5xl lg:text-6xl font-normal tracking-tight text-[#FAF7F0]">
-            DR. NIVA JACOB
+            Dr. NIVA JACOB
           </h2>
           <p className="text-xs sm:text-sm font-semibold uppercase tracking-widest text-[#F1E3A6]">
             Psychiatrist • Sexologist • Therapist

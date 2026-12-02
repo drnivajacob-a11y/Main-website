@@ -50,7 +50,7 @@ export const IntroductionSection: React.FC = () => {
 
               {/* Discreet editorial attribution caption */}
               <div className="absolute bottom-3 left-4 text-[10px] uppercase font-mono-tabular tracking-widest text-[#FAF7F0]/90 bg-[#332B27]/40 backdrop-blur-xs px-2.5 py-1 rounded-sm">
-                Dr. Niva Jacob
+                <span className="normal-case">Dr.</span> Niva Jacob
               </div>
             </div>
 
@@ -64,10 +64,10 @@ export const IntroductionSection: React.FC = () => {
             viewport={standardViewport}
             transition={{ duration: shouldReduceMotion ? 0.01 : 0.85, delay: 0.25, ease: editorialEase }}
           >
-            {/* Small Eyebrow: ABOUT DR. NIVA + Handwritten Curl Motif */}
+            {/* Small Eyebrow: ABOUT Dr. NIVA + Handwritten Curl Motif */}
             <div className="flex flex-wrap items-center gap-3">
               <span className="text-xs font-bold tracking-widest uppercase text-[#B89552] font-sans-clean">
-                ABOUT DR. NIVA
+                ABOUT <span className="normal-case">Dr.</span> NIVA
               </span>
               <HandDrawnCurl width={46} color="#B89552" delay={0.4} />
               <span className="text-[11px] font-sans-clean font-medium tracking-wider text-[#332B27]/50 uppercase">

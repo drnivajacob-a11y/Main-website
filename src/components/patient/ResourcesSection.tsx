@@ -226,7 +226,7 @@ export const ResourcesSection: React.FC = () => {
                 {/* Clinical Tip from Dr. Niva */}
                 <div className="p-6 rounded-2xl bg-[#F1E3A6]/60 border border-[#332B27]/10 space-y-2">
                   <p className="text-xs font-bold uppercase tracking-wider text-[#332B27]">
-                    Dr. Niva’s Clinical Tip:
+                    <span className="normal-case">Dr.</span> Niva’s Clinical Tip:
                   </p>
                   <p className="text-xs sm:text-sm text-[#332B27] italic font-editorial leading-relaxed">
                     “{selectedArticle.clinicalTip}”

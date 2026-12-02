@@ -38,7 +38,7 @@ export const PatientHome: React.FC = () => {
           className="w-full py-3.5 px-4 rounded-full bg-[#332B27] text-[#FAF7F0] text-xs font-semibold tracking-wider uppercase flex items-center justify-center gap-2 shadow-xs cursor-pointer active:scale-[0.98] transition-transform"
         >
           <Calendar className="w-4 h-4 text-[#F1E3A6]" />
-          <span>Book appointment with Dr. Niva</span>
+          <span>Book appointment with <span className="normal-case">Dr.</span> Niva</span>
           <ArrowRight className="w-3.5 h-3.5 text-[#F1E3A6]" />
         </button>
       </div>

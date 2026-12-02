@@ -106,7 +106,7 @@ export const AdminLayout: React.FC = () => {
                 </div>
                 <div className="truncate">
                   <p className="font-editorial text-base font-semibold text-[#332B27] tracking-wider uppercase truncate">
-                    DR. NIVA
+                    <span className="normal-case">Dr.</span> NIVA
                   </p>
                   <p className="text-[10px] text-[#332B27]/50 uppercase tracking-widest font-sans-clean">
                     Clinical Portal
@@ -218,13 +218,13 @@ export const AdminLayout: React.FC = () => {
       {/* ================= MAIN CONTENT VIEWPORT ================= */}
       <div className="flex-1 flex flex-col min-w-0">
         
-        {/* TOP HEADER: DR. NIVA    ⌘ K     + Appointment */}
+        {/* TOP HEADER: Dr. NIVA    ⌘ K     + Appointment */}
         <header className="sticky top-0 z-10 bg-white/95 backdrop-blur-md border-b border-[#332B27]/10 px-4 sm:px-6 lg:px-10 min-h-16 py-3 gap-3 flex flex-wrap items-center justify-between">
           
           {/* Left Brand Identity */}
           <div className="flex items-center gap-4">
             <span className="font-editorial text-lg sm:text-2xl font-semibold tracking-wider text-[#332B27] uppercase">
-              DR. NIVA
+              <span className="normal-case">Dr.</span> NIVA
             </span>
             <span className="text-[#332B27]/20 hidden sm:inline">|</span>
             <span className="text-xs text-[#332B27]/50 font-sans-clean hidden sm:inline">

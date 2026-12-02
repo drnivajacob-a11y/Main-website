@@ -10,7 +10,7 @@ export function GoogleCalendarBooking() {
     <div className="booking-page">
       <header>
         <button onClick={() => setActiveView('patient-home')}><ArrowLeft size={16} /> Back to website</button>
-        <span>DR. NIVA JACOB</span>
+        <span>Dr. NIVA JACOB</span>
       </header>
       <main className="google-booking-main">
         <div className="google-booking-heading">
