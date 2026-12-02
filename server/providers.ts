@@ -45,6 +45,20 @@ export function createProviders(config:Config, http:typeof fetch=fetch) {
     return json(`https://www.googleapis.com/calendar/v3/${path}`,{...init,headers:{'Content-Type':'application/json',Authorization:`Bearer ${await googleAccessToken()}`,...init.headers}},missingOkay);
   }
   const calendarPath=`calendars/${encodeURIComponent(config.calendarId||'')}/events`;
+  const bookingTitle=(booking:Booking)=>{
+    const name=booking.patientName?.replace(/\s+/g,' ').trim();
+    requireValue(name,409,'The confirmed appointment needs a patient name.');
+    return `${name} · Online consultation`;
+  };
+  async function updateBookingTitle(booking:Booking,event:CalendarEvent|null) {
+    requireValue(event&&event.status!=='cancelled',409,'The appointment is no longer active in Google Calendar.');
+    requireValue(event!.extendedProperties?.private?.nivaBookingId===booking.id,409,'This calendar event is not owned by this booking.');
+    const summary=bookingTitle(booking);
+    if(event!.summary===summary)return event!;
+    // Only the title changes. Preserve the doctor's Calendar edits, attendees
+    // and Meet conference; do not resend confirmation/invitation emails.
+    return google(`${calendarPath}/${encodeURIComponent(event!.id)}?sendUpdates=none`,{method:'PATCH',body:JSON.stringify({summary})}) as Promise<CalendarEvent>;
+  }
   async function listEvents(start:string,end:string):Promise<CalendarEvent[]> {
     let pageToken='';const events:CalendarEvent[]=[];
     do {const params=new URLSearchParams({timeMin:start,timeMax:end,singleEvents:'true',orderBy:'startTime',showDeleted:'false',maxResults:'2500',timeZone:'Asia/Kolkata',...(pageToken?{pageToken}:{})});const data=await google(`${calendarPath}?${params}`);events.push(...(data.items||[]));pageToken=data.nextPageToken||'';}while(pageToken);
@@ -58,13 +72,15 @@ export function createProviders(config:Config, http:typeof fetch=fetch) {
   async function syncBooking(booking:Booking) {
     // A deterministic Google event ID makes retries safe, including a timeout after insertion.
     const eventId='b'+booking.id.replaceAll('-','');
+    const summary=bookingTitle(booking);
     const existing=(await listEvents(new Date(booking.startMs-1).toISOString(),new Date(booking.endMs+1).toISOString())).find(event=>event.id===eventId);
     let event=existing;
     if(!event) {
       requireValue(!(await busy(booking.startMs,booking.endMs)).length,409,'This appointment conflicts with Google Calendar. Staff review is required.');
       // Generate the conference before inviting the patient, so the invitation has its join link.
-      event=await google(calendarPath+'?sendUpdates=none&conferenceDataVersion=1',{method:'POST',body:JSON.stringify({id:eventId,summary:'Online consultation',start:{dateTime:new Date(booking.startMs).toISOString(),timeZone:'Asia/Kolkata'},end:{dateTime:new Date(booking.endMs).toISOString(),timeZone:'Asia/Kolkata'},extendedProperties:{private:{nivaBookingId:booking.id}},conferenceData:{createRequest:{requestId:eventId,conferenceSolutionKey:{type:'hangoutsMeet'}}}})}) as CalendarEvent;
+      event=await google(calendarPath+'?sendUpdates=none&conferenceDataVersion=1',{method:'POST',body:JSON.stringify({id:eventId,summary,start:{dateTime:new Date(booking.startMs).toISOString(),timeZone:'Asia/Kolkata'},end:{dateTime:new Date(booking.endMs).toISOString(),timeZone:'Asia/Kolkata'},extendedProperties:{private:{nivaBookingId:booking.id}},conferenceData:{createRequest:{requestId:eventId,conferenceSolutionKey:{type:'hangoutsMeet'}}}})}) as CalendarEvent;
     }
+    else if(event.summary!==summary)event=await updateBookingTitle(booking,event);
     if(event.hangoutLink && /^https:\/\/meet\.google\.com\//.test(event.hangoutLink) && !(event.attendees||[]).some(guest=>guest.email.toLowerCase()===booking.patientEmail.toLowerCase())) {
       event=await google(`${calendarPath}/${eventId}?sendUpdates=all`,{method:'PATCH',body:JSON.stringify({attendees:[...(event.attendees||[]),{email:booking.patientEmail}]})}) as CalendarEvent;
     }
@@ -101,6 +117,10 @@ export function createProviders(config:Config, http:typeof fetch=fetch) {
       ]})});
     },
     getBookingEvent:(booking:Booking)=>google(`${calendarPath}/${encodeURIComponent(booking.calendarEventId||('b'+booking.id.replaceAll('-','')))}`,{},true) as Promise<CalendarEvent|null>,
+    async syncBookingTitle(booking:Booking) {
+      const id=booking.calendarEventId||('b'+booking.id.replaceAll('-',''));
+      return updateBookingTitle(booking,await google(`${calendarPath}/${encodeURIComponent(id)}`,{},true) as CalendarEvent|null);
+    },
     async archiveBookingEvent(booking:Booking) {
       const id=booking.calendarEventId||('b'+booking.id.replaceAll('-',''));
       const path=`${calendarPath}/${encodeURIComponent(id)}`;

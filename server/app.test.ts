@@ -1288,3 +1288,21 @@ test('test-booking archive requires authenticated staff and an explicit matching
   assert.equal((await f.request(path,'POST',{referenceNo:'APT-TEST'})).status,400);
  } finally {await f.close();}
 });
+
+
+test('Calendar title refresh is staff-only and requires confirmed, payment-verified bookings without new deliveries',async()=>{
+ const f=await fixture({calendar:true});
+ try {
+  const created=await f.book(),id=created.value.appointment.id;
+  const path=`/admin/appointments/${id}/calendar-title`;
+  assert.equal((await f.request(path,'POST',{})).status,401);
+  await f.login();assert.equal((await f.request(path,'POST',{})).status,409);
+  const booking=(await f.store.get(id))!;booking.status='confirmed';booking.calendarStatus='synced';booking.manualPaymentRequired=true;booking.calendarEventId='owned-event';booking.meetingUrl='https://meet.google.com/existing';
+  await f.store.put(booking);assert.equal((await f.request(path,'POST',{})).status,409);
+  booking.paymentStatus='paid';booking.paymentVerifiedAt=new Date().toISOString();await f.store.put(booking);
+  let calls=0;f.providers.syncBookingTitle=async b=>{assert.equal(b.patientName,booking.patientName);calls++;return {id:'owned-event',summary:b.patientName+' · Online consultation',start:{},end:{}};};
+  const jobsBefore=await f.store.db.prepare('SELECT * FROM jobs').all();
+  const result=await f.request(path,'POST',{});assert.equal(result.status,200);assert.equal(calls,1);
+  assert.deepEqual(await f.store.get(id),booking);assert.deepEqual(await f.store.db.prepare('SELECT * FROM jobs').all(),jobsBefore);assert.equal(f.sent.length,0);
+ } finally {await f.close();}
+});

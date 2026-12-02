@@ -820,6 +820,20 @@ export async function createApp(
       res.json({ appointment: publicBooking((await store.get(id))!) });
     }),
   );
+  app.post('/api/admin/appointments/:id/calendar-title',admin,asyncRoute(async(req,res)=>{
+    const id=String(req.params.id);
+    requireValue(safeId(id),400,'Choose a valid appointment.');
+    const event=await store.transaction(async()=>{
+      const booking=await store.get(id);
+      requireValue(booking,404,'Appointment not found.');
+      requireValue(booking!.status==='confirmed'&&booking!.calendarStatus==='synced',409,'Only a confirmed Calendar appointment can be updated.');
+      requireValue(!booking!.manualPaymentRequired||(booking!.paymentStatus==='paid'&&!!booking!.paymentVerifiedAt),409,'Verify payment before Calendar confirmation.');
+      const event=await providers.syncBookingTitle(booking!);
+      await store.audit(id,'calendar_title_updated');
+      return event;
+    });
+    res.json({updated:true,summary:event.summary});
+  }));
   app.get("/api/admin/payment-register",admin,asyncRoute(async(_req,res)=>res.json({configured:providers.sheetsConfigured,...(providers.sheetsConfigured?{url:`https://docs.google.com/spreadsheets/d/${config.paymentSpreadsheetId}/edit#gid=${config.paymentSheetId}`}:{})})));
   app.get(
     "/api/admin/jobs",
