@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createProviders, type Config } from './providers';
+import {SERVICES} from '../src/data/initialData';
 const config:Config={production:false,appUrl:'http://localhost:3000',adminPassword:'test-password',databasePath:':memory:',calendarId:'bookings@example.com',googleClientId:'client',googleClientSecret:'secret',googleRefreshToken:'refresh'};
 const response=(data:unknown,status=200)=>new Response(JSON.stringify(data),{status,headers:{'Content-Type':'application/json'}});
 
@@ -17,8 +18,8 @@ test('calendar errors fail closed instead of showing every slot available',async
 
 test('retrying an inserted booking reuses its app-owned event without writing again',async()=>{
   let writes=0;const id='12345678-1234-1234-1234-123456789abc';const eventId='b'+id.replaceAll('-','');
-  const http:typeof fetch=async(input,init:RequestInit={})=>{if(String(input).includes('oauth2.googleapis.com'))return response({access_token:'a',expires_in:3600});if(init.method==='POST')writes++;return response({items:[{id:eventId,summary:'Test Patient · Online consultation',start:{},end:{}}]});};
-  const event=await createProviders(config,http).syncBooking({id,patientName:'Test Patient',startMs:Date.now(),endMs:Date.now()+60000} as any);assert.equal(event.id,eventId);assert.equal(writes,0);
+  const http:typeof fetch=async(input,init:RequestInit={})=>{if(String(input).includes('oauth2.googleapis.com'))return response({access_token:'a',expires_in:3600});if(init.method==='POST')writes++;return response({items:[{id:eventId,summary:'Test Patient · Consultation',start:{},end:{}}]});};
+  const event=await createProviders(config,http).syncBooking({id,patientName:'Test Patient',consultingFor:'Consultation',startMs:Date.now(),endMs:Date.now()+60000} as any);assert.equal(event.id,eventId);assert.equal(writes,0);
 });
 
 test('removing a block addresses only its deterministic app-owned event',async()=>{
@@ -37,19 +38,19 @@ test('booking requests a unique Google Meet conference without clinical notes',a
     if(init.method==='PATCH'){invitationUrl=url;written={...written,...JSON.parse(String(init.body))};return response({...written,hangoutLink:'https://meet.google.com/test'});}
     return response({items:[]});
   };
-  await createProviders(config,http).syncBooking({id:'12345678-1234-1234-1234-123456789abc',patientName:'Test Patient',patientEmail:'patient@example.com',reason:'private clinical notes',startMs:Date.now(),endMs:Date.now()+3000000} as any);
+  await createProviders(config,http).syncBooking({id:'12345678-1234-1234-1234-123456789abc',patientName:'Test Patient',consultingFor:'Consultation',patientEmail:'patient@example.com',reason:'private clinical notes',startMs:Date.now(),endMs:Date.now()+3000000} as any);
   assert.ok(insertUrl.includes('conferenceDataVersion=1'));
   assert.ok(insertUrl.includes('sendUpdates=none'));
   assert.ok(invitationUrl.includes('sendUpdates=all'));
   assert.equal(written.conferenceData.createRequest.conferenceSolutionKey.type,'hangoutsMeet');
   assert.equal(written.conferenceData.createRequest.requestId,written.id);
   assert.deepEqual(written.attendees,[{email:'patient@example.com'}]);
-  assert.equal(written.summary,'Test Patient · Online consultation');
+  assert.equal(written.summary,'Test Patient · Consultation');
   assert.ok(!JSON.stringify(written).includes('private clinical notes'));
 });
 
 test('Google sends the calendar invitation only after the Meet link is ready, once',async()=>{
- const booking={id:'12345678-1234-1234-1234-123456789abc',patientName:'Test Patient',patientEmail:'patient@example.com',startMs:Date.now()+600000,endMs:Date.now()+3600000} as any;
+ const booking={id:'12345678-1234-1234-1234-123456789abc',patientName:'Test Patient',consultingFor:'Consultation',patientEmail:'patient@example.com',startMs:Date.now()+600000,endMs:Date.now()+3600000} as any;
  let event:any;let invited=0;let created=0;
  const http:typeof fetch=async(input,init:RequestInit={})=>{
   const url=String(input);
@@ -191,7 +192,7 @@ test('test cleanup deletes only booking-owned Calendar events without sending em
 
 
 test('confirmed booking title repair preserves Calendar time, attendees and Meet, and is idempotent',async()=>{
- const booking={id:'12345678-1234-1234-1234-123456789abc',calendarEventId:'owned-event',patientName:'  Asha   Mathew  '} as any;
+ const booking={id:'12345678-1234-1234-1234-123456789abc',calendarEventId:'owned-event',patientName:'  Asha   Mathew  ',consultingFor:'Couple Therapy'} as any;
  let event:any={id:'owned-event',summary:'Online consultation',start:{dateTime:'2026-12-04T12:00:00+05:30'},end:{dateTime:'2026-12-04T12:20:00+05:30'},hangoutLink:'https://meet.google.com/existing',attendees:[{email:'patient@example.com',responseStatus:'accepted'}],extendedProperties:{private:{nivaBookingId:booking.id}}};
  const before=structuredClone(event);let writes=0;
  const http:typeof fetch=async(input,init:RequestInit={})=>{
@@ -199,7 +200,7 @@ test('confirmed booking title repair preserves Calendar time, attendees and Meet
   if(url.includes('oauth2.googleapis.com'))return response({access_token:'a',expires_in:3600});
   if(init.method==='PATCH'){
    assert.ok(url.endsWith('/owned-event?sendUpdates=none'));
-   const patch=JSON.parse(String(init.body));assert.deepEqual(patch,{summary:'Asha Mathew · Online consultation'});
+   const patch=JSON.parse(String(init.body));assert.deepEqual(patch,{summary:'Asha Mathew · Couple Therapy'});
    writes++;event={...event,...patch};
   }
   return response(event);
@@ -222,4 +223,21 @@ test('Calendar title repair fails closed for missing, cancelled and unrelated ev
  const providers=createProviders(config,http);
  for(const value of ['unrelated','missing','cancelled']){state=value;await assert.rejects(providers.syncBookingTitle(booking));}
  assert.equal(writes,0);
+});
+
+
+test('Calendar titles show the booked service for every offering without copying intake data',async()=>{
+ for(const service of SERVICES) {
+  let written:any;
+  const http:typeof fetch=async(input,init:RequestInit={})=>{
+   const url=String(input);
+   if(url.includes('oauth2.googleapis.com'))return response({access_token:'a',expires_in:3600});
+   if(url.endsWith('/freeBusy'))return response({calendars:{'bookings@example.com':{busy:[]}}});
+   if(init.method==='POST'){written=JSON.parse(String(init.body));return response({...written,hangoutLink:'https://meet.google.com/test',attendees:[{email:'patient@example.com'}]});}
+   return response({items:[]});
+  };
+  await createProviders(config,http).syncBooking({id:'12345678-1234-1234-1234-123456789abc',patientName:'Test Patient',patientEmail:'patient@example.com',serviceId:service.id,consultingFor:service.name,reason:'PRIVATE INTAKE NOTE',dateOfBirth:'1990-01-01',startMs:Date.now()+60000,endMs:Date.now()+3600000} as any);
+  assert.equal(written.summary,`Test Patient · ${service.name}`);
+  assert.ok(!JSON.stringify(written).includes('PRIVATE INTAKE NOTE'));assert.ok(!JSON.stringify(written).includes('1990-01-01'));
+ }
 });

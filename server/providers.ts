@@ -47,8 +47,10 @@ export function createProviders(config:Config, http:typeof fetch=fetch) {
   const calendarPath=`calendars/${encodeURIComponent(config.calendarId||'')}/events`;
   const bookingTitle=(booking:Booking)=>{
     const name=booking.patientName?.replace(/\s+/g,' ').trim();
+    const service=booking.consultingFor?.replace(/\s+/g,' ').trim();
     requireValue(name,409,'The confirmed appointment needs a patient name.');
-    return `${name} · Online consultation`;
+    requireValue(service,409,'The confirmed appointment needs a selected service.');
+    return `${name} · ${service}`;
   };
   async function updateBookingTitle(booking:Booking,event:CalendarEvent|null) {
     requireValue(event&&event.status!=='cancelled',409,'The appointment is no longer active in Google Calendar.');
