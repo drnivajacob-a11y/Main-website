@@ -23,7 +23,7 @@ export function vercelConfig(env: Environment): Config {
     razorpayKey: env.RAZORPAY_KEY_ID, razorpaySecret: env.RAZORPAY_KEY_SECRET, webhookSecret: env.RAZORPAY_WEBHOOK_SECRET,
     resendKey: env.RESEND_API_KEY, mailFrom: env.MAIL_FROM,
     emailProvider: env.EMAIL_PROVIDER === 'gmail' ? 'gmail' : 'resend', gmailSender: env.GOOGLE_GMAIL_SENDER,
-  enableSheets: env.ENABLE_GOOGLE_SHEETS === "true", paymentSpreadsheetId: env.GOOGLE_PAYMENT_SPREADSHEET_ID, paymentSheetId: env.GOOGLE_PAYMENT_SHEET_ID === undefined ? undefined : Number(env.GOOGLE_PAYMENT_SHEET_ID),
+  enableSheets: env.ENABLE_GOOGLE_SHEETS === "true", paymentSpreadsheetId: env.GOOGLE_PAYMENT_SPREADSHEET_ID, paymentSheetId: env.GOOGLE_PAYMENT_SHEET_ID === undefined ? undefined : Number(env.GOOGLE_PAYMENT_SHEET_ID), reviewSpreadsheetId: env.GOOGLE_REVIEW_SPREADSHEET_ID, reviewSheetId: env.GOOGLE_REVIEW_SHEET_ID === undefined ? undefined : Number(env.GOOGLE_REVIEW_SHEET_ID),
     calendarId: env.GOOGLE_CALENDAR_ID, googleClientId: env.GOOGLE_CLIENT_ID, googleClientSecret: env.GOOGLE_CLIENT_SECRET, googleRefreshToken: env.GOOGLE_REFRESH_TOKEN,
   };
 }

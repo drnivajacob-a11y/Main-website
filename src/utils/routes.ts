@@ -4,6 +4,7 @@ export const isPortalPath = (pathname: string) => pathname.replace(/\/+$/, '') =
 
 export function resolveAppView(pathname: string, hash: string, authenticated: boolean): AppView {
   if (isPortalPath(pathname)) return authenticated ? 'admin' : 'admin-login';
+  if (pathname.replace(/\/+$/, '') === '/review') return 'patient-review';
   if (['#booking', '#book'].includes(hash.toLowerCase())) return 'patient-booking';
   return 'patient-home';
 }

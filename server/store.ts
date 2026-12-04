@@ -3,6 +3,7 @@ import { mkdirSync, chmodSync, writeFileSync } from 'node:fs';
 import { dirname } from 'node:path';
 import { createHash, randomBytes } from 'node:crypto';
 import type { Appointment } from '../src/types';
+import type { PatientReview } from './reviewRegister';
 import { INITIAL_WEEKLY_AVAILABILITY } from '../src/data/initialData';
 import { SqliteDatabase, postgresDatabase, type Database } from './database';
 
@@ -10,6 +11,7 @@ export const hash = (value: string) => createHash('sha256').update(value).digest
 export const secret = () => randomBytes(32).toString('base64url');
 export type Booking = Appointment & { accessHash: string; manualPaymentRequired?: boolean; startMs: number; endMs: number; orderId?: string; paymentId?: string; calendarEventId?: string; calendarStatus: 'waiting_approval' | 'waiting_payment' | 'queued' | 'synced' | 'conflict'; };
 export type Job = { id: number; kind: string; bookingId: string; payload: string; attempts: number; status: string; leaseToken: string };
+export type ReviewInvite = {bookingId:string;tokenHash:string;expires:number;createdAt:string};
 
 export class Store {
   readonly db: Database;
@@ -47,6 +49,8 @@ export class Store {
         CREATE TABLE IF NOT EXISTS lookup_codes(id TEXT PRIMARY KEY,email TEXT NOT NULL,code_hash TEXT NOT NULL,expires BIGINT NOT NULL,attempts INTEGER NOT NULL DEFAULT 0,booking_ids TEXT NOT NULL);
         CREATE TABLE IF NOT EXISTS access_grants(token_hash TEXT PRIMARY KEY,booking_id TEXT NOT NULL,expires BIGINT NOT NULL);
         CREATE TABLE IF NOT EXISTS event_registrations(id TEXT PRIMARY KEY, data TEXT NOT NULL);
+        CREATE TABLE IF NOT EXISTS review_invites(booking_id TEXT PRIMARY KEY, token_hash TEXT UNIQUE NOT NULL, expires BIGINT NOT NULL, created_at TEXT NOT NULL);
+        CREATE TABLE IF NOT EXISTS patient_reviews(id TEXT PRIMARY KEY, booking_id TEXT UNIQUE NOT NULL, data TEXT NOT NULL);
         CREATE TABLE IF NOT EXISTS idempotency(key TEXT PRIMARY KEY, payload_hash TEXT NOT NULL, response TEXT NOT NULL);`);
       if (!pg) {
         const columns = await this.db.prepare('PRAGMA table_info(jobs)').all();
@@ -69,6 +73,7 @@ export class Store {
       for (const [table, column, key] of [
         ['bookings', 'data', 'id'], ['event_registrations', 'data', 'id'], ['settings', 'value', 'key'],
         ['jobs', 'payload', 'id'], ['idempotency', 'response', 'key'], ['lookup_codes', 'booking_ids', 'id'],
+        ['patient_reviews', 'data', 'id'],
       ]) {
         for (const row of await this.db.prepare(`SELECT ${key} AS record_key,${column} AS value FROM ${table}`).all()) {
           if (!row.value.startsWith('enc:')) {
@@ -96,9 +101,17 @@ export class Store {
   }
   async setting<T>(key: string): Promise<T> { await this.ready; return this.decode<T>((await this.db.prepare('SELECT value FROM settings WHERE key=?').get(key))!.value); }
   async setSetting(key: string, value: unknown) { await this.ready; await this.db.prepare('INSERT INTO settings VALUES(?,?) ON CONFLICT(key) DO UPDATE SET value=excluded.value').run(key, this.encode(value)); }
-  async job(kind: string, bookingId: string, payload: unknown, key = `${kind}:${bookingId}`) {
-    await this.ready; await this.db.prepare('INSERT INTO jobs(job_key,kind,booking_id,payload) VALUES(?,?,?,?) ON CONFLICT(job_key) DO NOTHING').run(key, kind, bookingId, this.encode(payload));
+  async job(kind: string, bookingId: string, payload: unknown, key = `${kind}:${bookingId}`, nextRun = 0) {
+    await this.ready; await this.db.prepare('INSERT INTO jobs(job_key,kind,booking_id,payload,next_run) VALUES(?,?,?,?,?) ON CONFLICT(job_key) DO NOTHING').run(key, kind, bookingId, this.encode(payload), nextRun);
   }
+  async reviewInvite(bookingId: string): Promise<ReviewInvite | undefined> { await this.ready; const row=await this.db.prepare('SELECT booking_id,token_hash,expires,created_at FROM review_invites WHERE booking_id=?').get(bookingId); return row?{bookingId:row.booking_id,tokenHash:row.token_hash,expires:Number(row.expires),createdAt:row.created_at}:undefined; }
+  async reviewInviteByHash(tokenHash: string): Promise<ReviewInvite | undefined> { await this.ready; const row=await this.db.prepare('SELECT booking_id,token_hash,expires,created_at FROM review_invites WHERE token_hash=?').get(tokenHash); return row?{bookingId:row.booking_id,tokenHash:row.token_hash,expires:Number(row.expires),createdAt:row.created_at}:undefined; }
+  async createReviewInvite(invite: ReviewInvite) { await this.ready; await this.db.prepare('INSERT INTO review_invites(booking_id,token_hash,expires,created_at) VALUES(?,?,?,?) ON CONFLICT(booking_id) DO NOTHING').run(invite.bookingId,invite.tokenHash,invite.expires,invite.createdAt); }
+  async deleteReviewInvite(bookingId: string, tokenHash: string) { await this.ready; return this.db.prepare('DELETE FROM review_invites WHERE booking_id=? AND token_hash=? AND expires>?').run(bookingId,tokenHash,Date.now()); }
+  async putReview(review: PatientReview) { await this.ready; await this.db.prepare('INSERT INTO patient_reviews(id,booking_id,data) VALUES(?,?,?) ON CONFLICT(id) DO UPDATE SET data=excluded.data').run(review.id,review.bookingId,this.encode(review)); }
+  async getReview(id: string): Promise<PatientReview | undefined> { await this.ready; const row=await this.db.prepare('SELECT data FROM patient_reviews WHERE id=?').get(id); return row?this.decode<PatientReview>(row.data):undefined; }
+  async getReviewForBooking(bookingId: string): Promise<PatientReview | undefined> { await this.ready; const row=await this.db.prepare('SELECT data FROM patient_reviews WHERE booking_id=?').get(bookingId); return row?this.decode<PatientReview>(row.data):undefined; }
+  async listReviews(): Promise<PatientReview[]> { await this.ready; return (await this.db.prepare('SELECT data FROM patient_reviews ORDER BY id DESC').all()).map(row=>this.decode<PatientReview>(row.data)); }
   async audit(id: string, action: string) { await this.ready; await this.db.prepare('INSERT INTO audit(booking_id,action,created_at) VALUES(?,?,?)').run(id, action, new Date().toISOString()); }
   async claimJob(): Promise<Job | undefined> {
     return this.transaction(async () => {
@@ -113,6 +126,8 @@ export class Store {
   async finishJob(job: Job, status: string, nextRun = 0, error: string | null = null) {
     await this.db.prepare('UPDATE jobs SET status=?,next_run=?,last_error=?,lease_until=0,lease_token=NULL,attempts=attempts+? WHERE id=? AND lease_token=?').run(status, nextRun, error, status === 'done' ? 0 : 1, job.id, job.leaseToken);
   }
+  async updateJobPayload(job: Job, payload: unknown) { await this.db.prepare('UPDATE jobs SET payload=? WHERE id=? AND lease_token=?').run(this.encode(payload),job.id,job.leaseToken); }
+  async deferJob(job: Job, nextRun: number) { await this.db.prepare("UPDATE jobs SET status='pending',next_run=?,last_error=NULL,lease_until=0,lease_token=NULL WHERE id=? AND lease_token=?").run(nextRun,job.id,job.leaseToken); }
   async close() { try { await this.ready; } finally { await this.db.close(); } }
 }
 export function publicBooking(b: Booking): Appointment & { calendarStatus: string } { const { accessHash, manualPaymentRequired, startMs, endMs, orderId, paymentId, calendarEventId, ...safe } = b; return safe; }

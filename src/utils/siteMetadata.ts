@@ -17,6 +17,12 @@ export const PAGE_METADATA = {
     path: '/', // Booking uses a fragment on the same public page.
     private: false,
   },
+  review: {
+    title: 'Private Feedback | Dr. Niva Jacob',
+    description: 'Share private feedback about your online consultation with Dr. Niva Jacob.',
+    path: '/review',
+    private: true,
+  },
   privacy: {
     title: 'Privacy Notice | Dr. Niva Jacob',
     description: 'How Dr. Niva Jacob’s online practice uses appointment information, protects booking access, and connects Google Calendar, Meet and Gmail.',

@@ -24,7 +24,7 @@ const config: Config = {
   mailFrom: process.env.MAIL_FROM,
   emailProvider: process.env.EMAIL_PROVIDER === 'gmail' ? 'gmail' : 'resend',
   gmailSender: process.env.GOOGLE_GMAIL_SENDER,
-  enableSheets: process.env.ENABLE_GOOGLE_SHEETS === "true", paymentSpreadsheetId: process.env.GOOGLE_PAYMENT_SPREADSHEET_ID, paymentSheetId: process.env.GOOGLE_PAYMENT_SHEET_ID === undefined ? undefined : Number(process.env.GOOGLE_PAYMENT_SHEET_ID),
+  enableSheets: process.env.ENABLE_GOOGLE_SHEETS === "true", paymentSpreadsheetId: process.env.GOOGLE_PAYMENT_SPREADSHEET_ID, paymentSheetId: process.env.GOOGLE_PAYMENT_SHEET_ID === undefined ? undefined : Number(process.env.GOOGLE_PAYMENT_SHEET_ID), reviewSpreadsheetId: process.env.GOOGLE_REVIEW_SPREADSHEET_ID, reviewSheetId: process.env.GOOGLE_REVIEW_SHEET_ID === undefined ? undefined : Number(process.env.GOOGLE_REVIEW_SHEET_ID),
   calendarId: process.env.GOOGLE_CALENDAR_ID,
   googleClientId: process.env.GOOGLE_CLIENT_ID,
   googleClientSecret: process.env.GOOGLE_CLIENT_SECRET,

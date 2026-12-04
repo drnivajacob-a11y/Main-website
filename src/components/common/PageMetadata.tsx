@@ -5,7 +5,7 @@ import {structuredDataJson} from '../../utils/structuredData';
 
 export function PageMetadata({ view }: { view: AppView }) {
   useEffect(() => {
-    const page = PAGE_METADATA[view === 'admin' || view === 'admin-login' ? 'portal' : view === 'patient-booking' ? 'booking' : 'home'];
+    const page = PAGE_METADATA[view === 'admin' || view === 'admin-login' ? 'portal' : view === 'patient-booking' ? 'booking' : view === 'patient-review' ? 'review' : 'home'];
     const canonical = document.querySelector<HTMLLinkElement>('link[rel="canonical"]');
     const origin = canonical ? new URL(canonical.href).origin : window.location.origin;
     const url = new URL(page.path, origin).href;

@@ -168,7 +168,7 @@ export interface BlockedSlot {
   reason: string;
 }
 
-export type AppView = 'patient-home' | 'patient-booking' | 'admin' | 'admin-login';
+export type AppView = 'patient-home' | 'patient-booking' | 'patient-review' | 'admin' | 'admin-login';
 
 export type AdminTab = 
   | 'overview' 

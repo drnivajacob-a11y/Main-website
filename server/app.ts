@@ -1,6 +1,6 @@
 import {paymentRegisterRecord, type PaymentRegisterRecord} from './paymentRegister';
 import { archiveTestBooking, archiveTestRegistration } from './archiveTestBooking';
-import { PRACTICE_EMAIL, paymentApprovalEmail, paymentApprovalEmailHtml, practiceUpdate, appointmentConfirmationEmail, appointmentConfirmationEmailHtml } from './appointmentEmails';
+import { PRACTICE_EMAIL, paymentApprovalEmail, paymentApprovalEmailHtml, practiceUpdate, appointmentConfirmationEmail, appointmentConfirmationEmailHtml, consultationReviewEmail, consultationReviewEmailHtml } from './appointmentEmails';
 import { calendarSlotStarts, calendarSlotMatches, isCalendarAvailability } from './calendarSlots';
 import { apiFirewall } from "./firewall";
 import {
@@ -19,6 +19,7 @@ import { BOOKING_LANGUAGES, WEEKDAYS } from '../src/data/bookingOptions';
 import { SERVICES } from "../src/data/initialData";
 import { BOOKING_POLICY_VERSION } from "../src/utils/bookingPolicies";
 import type { DayAvailability, PracticeEvent, CalendarPreviewEvent } from "../src/types";
+import type { PatientReview } from './reviewRegister';
 import { parsePhoneNumberFromString } from "libphonenumber-js";
 import {
   Store,
@@ -226,6 +227,7 @@ export async function createApp(
       paymentsConnected: providers.paymentConfigured,
       emailConnected: providers.mailConfigured,
       sheetsConnected: providers.sheetsConfigured,
+      reviewRegisterConnected: providers.reviewSheetsConfigured,
     }),
   );
   app.post(
@@ -609,6 +611,33 @@ export async function createApp(
       }
     }),
   );
+  app.post('/api/reviews',asyncRoute(async(req,res)=>{
+    await rate(req,'reviews',8);
+    requireValue(providers.reviewSheetsConfigured,503,'Private feedback is temporarily unavailable. Please try again later.');
+    const token=bearer(req);
+    requireValue(/^[A-Za-z0-9_-]{40,80}$/.test(token),401,'This private review link is invalid or expired.');
+    const invite=await store.reviewInviteByHash(hash(token));
+    requireValue(invite&&invite.expires>Date.now(),401,'This private review link has expired.');
+    const booking=await store.get(invite!.bookingId);
+    requireValue(booking&&booking.status==='confirmed'&&booking.calendarStatus==='synced'&&booking.serviceId==='consultation'&&booking.endMs<=Date.now(),409,'This review invitation is no longer available.');
+    requireValue(!booking!.manualPaymentRequired||(booking!.paymentStatus==='paid'&&!!booking!.paymentVerifiedAt),409,'This appointment is not eligible for a review invitation.');
+    const rating=Number(req.body.rating),reviewText=typeof req.body.review==='string'?req.body.review.trim():'';
+    requireValue(Number.isInteger(rating)&&rating>=1&&rating<=5,400,'Choose a rating from 1 to 5.');
+    requireValue(reviewText.length>=10&&reviewText.length<=2500,400,'Please write between 10 and 2,500 characters.');
+    const review:PatientReview={id:randomUUID(),bookingId:booking!.id,referenceNo:booking!.referenceNo,patientName:booking!.patientName,patientEmail:booking!.patientEmail,service:booking!.consultingFor||'Consultation',appointmentStartMs:booking!.startMs,rating,review:reviewText,status:'pending',submittedAt:new Date().toISOString()};
+    const saved=await store.transaction(async()=>{
+      const existing=await store.getReviewForBooking(booking!.id);
+      if(existing)return false;
+      const redeemed=await store.deleteReviewInvite(booking!.id,invite!.tokenHash);
+      requireValue(redeemed.changes===1,409,'This review invitation has already been used.');
+      await store.putReview(review);
+      await store.audit(booking!.id,'consultation_review_submitted');
+      await store.job('sheets_review',booking!.id,{review},`sheets_review:${review.id}`);
+      await store.job('practice_email',booking!.id,{update:'A client has shared private feedback. Review it in the private Google feedback sheet.'},`practice_review:${review.id}`);
+      return true;
+    });
+    res.status(saved?201:200).json({received:true,alreadyReceived:!saved});
+  }));
   app.post(
     "/api/lookup/start",
     asyncRoute(async (req, res) => {
@@ -835,6 +864,7 @@ export async function createApp(
     res.json({updated:true,summary:event.summary});
   }));
   app.get("/api/admin/payment-register",admin,asyncRoute(async(_req,res)=>res.json({configured:providers.sheetsConfigured,...(providers.sheetsConfigured?{url:`https://docs.google.com/spreadsheets/d/${config.paymentSpreadsheetId}/edit#gid=${config.paymentSheetId}`}:{})})));
+  app.get("/api/admin/review-register",admin,asyncRoute(async(_req,res)=>res.json({configured:providers.reviewSheetsConfigured,...(providers.reviewSheetsConfigured?{url:`https://docs.google.com/spreadsheets/d/${config.reviewSpreadsheetId}/edit#gid=${config.reviewSheetId}`}:{})})));
   app.get(
     "/api/admin/jobs",
     admin,
@@ -1197,8 +1227,8 @@ export async function createApp(
       const job = await store.claimJob();
       if (!job) break;
       try {
-        const payload = store.decode<any>(job.payload),
-          b = await store.get(job.bookingId);
+      let payload = store.decode<any>(job.payload);
+      let b = await store.get(job.bookingId);
         if (job.kind === "calendar_booking") {
           requireValue(
             b?.status === "confirmed",
@@ -1217,14 +1247,53 @@ export async function createApp(
             fresh.meetingUrl = event.hangoutLink;
             await store.put(fresh);
             await store.job("confirmation_email", fresh.id, {});
+            if(fresh.serviceId==='consultation'){
+              const reviewReminderAt=fresh.endMs+24*60*60*1000;
+              await store.job('review_request_email',fresh.id,{},`review_request:${fresh.id}`,reviewReminderAt);
+            }
             await store.job("practice_email", fresh.id, { update: "Appointment confirmed in Google Calendar. The Google Meet link is ready and the client confirmation email is queued." }, `practice_confirmed:${fresh.id}`);
           });
+        } else if (job.kind === 'review_request_email') {
+          if(!b||b.status!=='confirmed'||b.calendarStatus!=='synced'||b.serviceId!=='consultation'||(b.manualPaymentRequired&&(b.paymentStatus!=='paid'||!b.paymentVerifiedAt))){await store.finishJob(job,'done');continue;}
+          if(!providers.reviewSheetsConfigured||!providers.mailConfigured){await store.finishJob(job,'pending',Date.now()+6*60*60*1000,'Review email or private review register is not configured.');continue;}
+          const event=await providers.getBookingEvent(b);
+          if(!event||event.status==='cancelled'){
+            await store.transaction(async()=>{const current=await store.get(job.bookingId);if(current?.status==='confirmed'){current.status='cancelled';delete current.meetingUrl;await store.put(current);await store.audit(current.id,'calendar_cancelled_before_review');}});
+            await store.finishJob(job,'done');continue;
+          }
+          const actualStart=Date.parse(event.start.dateTime||''),actualEnd=Date.parse(event.end.dateTime||'');
+          requireValue(Number.isFinite(actualStart)&&Number.isFinite(actualEnd)&&actualEnd>actualStart,409,'The confirmed Calendar appointment needs review before its feedback reminder can be sent.');
+          if(actualStart!==b.startMs||actualEnd!==b.endMs){
+            b.startMs=actualStart;b.endMs=actualEnd;b.date=dateKey(actualStart);
+            b.time=new Intl.DateTimeFormat('en-GB',{timeZone:'Asia/Kolkata',hour:'2-digit',minute:'2-digit',hourCycle:'h23'}).format(actualStart);
+            b.durationMin=Math.round((actualEnd-actualStart)/60000);
+            await store.put(b);
+          }
+          const dueAt=b.endMs+24*60*60*1000;
+          if(Date.now()<dueAt){await store.deferJob(job,dueAt);continue;}
+          if(await store.getReviewForBooking(b.id)){await store.finishJob(job,'done');continue;}
+          if(typeof payload.reviewToken!=='string'){
+            payload={...payload,reviewToken:secret()};
+            await store.transaction(async()=>{
+              await store.createReviewInvite({bookingId:b!.id,tokenHash:hash(payload.reviewToken),expires:Date.now()+90*24*60*60*1000,createdAt:new Date().toISOString()});
+              await store.updateJobPayload(job,payload);
+            });
+          }
+          const reviewUrl=`${config.appUrl.replace(/\/$/,'')}/review#token=${payload.reviewToken}`;
+          await providers.sendMail(b.patientEmail,'A gentle invitation to share feedback',consultationReviewEmail(b,reviewUrl),`niva-review-${job.id}`,consultationReviewEmailHtml(b,reviewUrl));
+          await store.finishJob(job,'done');
+          continue;
         } else if (job.kind === "sheets_payment") {
           const record=payload.booking as PaymentRegisterRecord;
           requireValue(record?.id===job.bookingId && record.paymentStatus==='paid' && !!record.paymentVerifiedAt,409,'The payment register record needs staff review.');
           // Serialize across Vercel instances; provider retry tags prevent duplicate
           // rows if Google committed before a timeout or a worker restarted.
           await store.transaction(async()=>{await providers.syncPaymentRegister(record);await store.finishJob(job,"done");});
+          continue;
+        } else if (job.kind === 'sheets_review') {
+          const review=payload.review as PatientReview;
+          requireValue(review?.id&&review.bookingId===job.bookingId&&review.status==='pending',409,'The review register record needs staff review.');
+          await store.transaction(async()=>{await providers.syncPatientReview(review);await store.finishJob(job,'done');});
           continue;
         } else if (job.kind === "weekday_sync") {
           await store.transaction(async()=>{

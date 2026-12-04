@@ -2,6 +2,7 @@ import React from 'react';
 import { AppProvider, useApp } from './context/AppContext';
 import { PatientHome } from './components/patient/PatientHome';
 import { BookingWorkspace } from './components/patient/BookingWorkspace';
+import { PatientReviewPage } from './components/patient/PatientReviewPage';
 import { PracticeWorkspace } from './components/admin/PracticeWorkspace';
 import { AdminPortalPage } from './components/admin/AdminPortalPage';
 import { CommandPalette } from './components/admin/CommandPalette';
@@ -17,6 +18,7 @@ const AppContent: React.FC = () => {
       {/* Dynamic View Router */}
       {activeView === 'patient-home' && <PatientHome />}
       {activeView === 'patient-booking' && <BookingWorkspace />}
+      {activeView === 'patient-review' && <PatientReviewPage />}
       {activeView === 'admin-login' && <AdminPortalPage />}
       {activeView === 'admin' && <PracticeWorkspace />}
 

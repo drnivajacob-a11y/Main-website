@@ -1,12 +1,13 @@
 import { createHash, createHmac, timingSafeEqual } from 'node:crypto';
 import type { Booking } from './store';
 import {PAYMENT_REGISTER_HEADERS, paymentRegisterCells, type PaymentRegisterRecord} from './paymentRegister';
+import {REVIEW_REGISTER_HEADERS, reviewRegisterCells, type PatientReview} from './reviewRegister';
 export type Config = {
   encryptionKey?:string; gatewaySecret?:string; enablePayments?:boolean; enableCalendar?:boolean; enableEmail?:boolean; calendarSlots?:boolean;
   appUrl: string; adminPassword: string; production: boolean; databasePath: string;
   razorpayKey?: string; razorpaySecret?: string; webhookSecret?: string;
   resendKey?: string; mailFrom?: string; emailProvider?: 'gmail'|'resend'; gmailSender?: string;
-  enableSheets?: boolean; paymentSpreadsheetId?: string; paymentSheetId?: number;
+  enableSheets?: boolean; paymentSpreadsheetId?: string; paymentSheetId?: number; reviewSpreadsheetId?: string; reviewSheetId?: number;
   calendarId?: string; googleClientId?: string; googleClientSecret?: string; googleRefreshToken?: string;
 };
 export class AppError extends Error { constructor(public status:number,message:string){super(message);} }
@@ -31,6 +32,7 @@ export function createProviders(config:Config, http:typeof fetch=fetch) {
     ? googleConfigured&&!!config.gmailSender&&validMailbox(config.gmailSender)
     : !!(config.resendKey&&config.mailFrom));
   const sheetsConfigured=!!(config.enableSheets && googleConfigured && /^[a-zA-Z0-9_-]+$/.test(config.paymentSpreadsheetId||'') && Number.isInteger(config.paymentSheetId) && config.paymentSheetId!>=0);
+  const reviewSheetsConfigured=!!(config.enableSheets && googleConfigured && /^[a-zA-Z0-9_-]+$/.test(config.reviewSpreadsheetId||'') && Number.isInteger(config.reviewSheetId) && config.reviewSheetId!>=0);
   let googleToken={value:'',expires:0};
   async function googleAccessToken() {
     requireValue(googleConfigured,503,'Google authorization is not configured yet.');
@@ -94,7 +96,7 @@ export function createProviders(config:Config, http:typeof fetch=fetch) {
     return json(`https://api.razorpay.com/v1/${path}`,{...init,headers:{'Content-Type':'application/json',Authorization:'Basic '+Buffer.from(`${config.razorpayKey}:${config.razorpaySecret}`).toString('base64')}});
   }
   return {
-    calendarConfigured,paymentConfigured,mailConfigured,sheetsConfigured,listEvents,busy,syncBooking,
+    calendarConfigured,paymentConfigured,mailConfigured,sheetsConfigured,reviewSheetsConfigured,listEvents,busy,syncBooking,
     async syncPaymentRegister(booking:PaymentRegisterRecord) {
       requireValue(sheetsConfigured,503,'The payment register is not connected to Google Sheets yet.');
       requireValue(booking.paymentStatus==='paid' && !!booking.paymentVerifiedAt && Number.isFinite(Date.parse(booking.paymentVerifiedAt)),409,'Only verified payments can be written to the register.');
@@ -117,6 +119,43 @@ export function createProviders(config:Config, http:typeof fetch=fetch) {
         {createDeveloperMetadata:{developerMetadata:{...marker,location:{dimensionRange:{sheetId:config.paymentSheetId,dimension:'ROWS',startIndex:1,endIndex:2}}}}},
         {autoResizeDimensions:{dimensions:{sheetId:config.paymentSheetId,dimension:'ROWS',startIndex:1,endIndex:2}}},
       ]})});
+    },
+    async syncPatientReview(review:PatientReview) {
+      requireValue(reviewSheetsConfigured,503,'The private review register is not connected to Google Sheets yet.');
+      requireValue(review.bookingId && review.referenceNo && review.patientName && review.patientEmail && review.review,409,'The review register record is incomplete.');
+      const base=`https://sheets.googleapis.com/v4/spreadsheets/${config.reviewSpreadsheetId}`;
+      const request=async(suffix:string,init:RequestInit={})=>json(base+suffix,{...init,headers:{Authorization:`Bearer ${await googleAccessToken()}`,'Content-Type':'application/json'} });
+      const metadata=await request('?fields=sheets(properties(sheetId,title))');
+      const sheet=metadata.sheets?.find((s:any)=>s.properties.sheetId===config.reviewSheetId)?.properties;
+      requireValue(sheet,409,'The review register tab is missing. Check its gid in the Google Sheet link.');
+      const escapedTitle=sheet.title.replaceAll("'","''");
+      const range=`'${escapedTitle}'!A1:I1`;
+      const header=await request('/values/'+encodeURIComponent(range));
+      if(!header.values?.length || !header.values[0]?.length) {
+        await request('/values/'+encodeURIComponent(range)+'?valueInputOption=RAW',{method:'PUT',body:JSON.stringify({values:[REVIEW_REGISTER_HEADERS]})});
+        await request(':batchUpdate',{method:'POST',body:JSON.stringify({requests:[
+          {updateSheetProperties:{properties:{sheetId:config.reviewSheetId,gridProperties:{frozenRowCount:1}},fields:'gridProperties.frozenRowCount'}},
+          {repeatCell:{range:{sheetId:config.reviewSheetId,startRowIndex:0,endRowIndex:1},cell:{userEnteredFormat:{backgroundColor:{red:0.2,green:0.17,blue:0.15},textFormat:{fontFamily:'Arial',fontSize:10,bold:true,foregroundColor:{red:1,green:0.97,blue:0.88}},verticalAlignment:'MIDDLE',wrapStrategy:'WRAP'}},fields:'userEnteredFormat'}},
+          {updateDimensionProperties:{range:{sheetId:config.reviewSheetId,dimension:'ROWS',startIndex:0,endIndex:1},properties:{pixelSize:42},fields:'pixelSize'}},
+          {setBasicFilter:{filter:{range:{sheetId:config.reviewSheetId,startRowIndex:0,endRowIndex:1000,startColumnIndex:0,endColumnIndex:9}}}},
+          {autoResizeDimensions:{dimensions:{sheetId:config.reviewSheetId,dimension:'COLUMNS',startIndex:0,endIndex:9}}},
+          {updateDimensionProperties:{range:{sheetId:config.reviewSheetId,dimension:'COLUMNS',startIndex:5,endIndex:6},properties:{pixelSize:420},fields:'pixelSize'}},
+          {updateDimensionProperties:{range:{sheetId:config.reviewSheetId,dimension:'COLUMNS',startIndex:7,endIndex:9},properties:{pixelSize:210},fields:'pixelSize'}},
+        ]})});
+      } else requireValue(JSON.stringify(header.values[0])===JSON.stringify(REVIEW_REGISTER_HEADERS),409,'Review register headers differ from the expected format. Keep row 1 unchanged and review the sheet before retrying.');
+      const marker={metadataKey:'niva_patient_review',metadataValue:createHash('sha256').update(review.id).digest('hex'),visibility:'DOCUMENT'};
+      const found=await request('/developerMetadata:search',{method:'POST',body:JSON.stringify({dataFilters:[{developerMetadataLookup:marker}]})});
+      const matched=found.matchedDeveloperMetadata?.[0];
+      // A retry after Google committed the row must never reset a doctor's manual decision.
+      if(matched)return;
+      const requests:any[]=[];
+      let rowIndex=1;
+      requests.push({insertDimension:{range:{sheetId:config.reviewSheetId,dimension:'ROWS',startIndex:1,endIndex:2},inheritFromBefore:false}});
+      requests.push({updateCells:{start:{sheetId:config.reviewSheetId,rowIndex,columnIndex:0},rows:[{values:reviewRegisterCells(review)}],fields:'userEnteredValue,userEnteredFormat'}});
+      requests.push({setDataValidation:{range:{sheetId:config.reviewSheetId,startRowIndex:rowIndex,endRowIndex:rowIndex+1,startColumnIndex:6,endColumnIndex:7},rule:{condition:{type:'ONE_OF_LIST',values:[{userEnteredValue:'Pending review'},{userEnteredValue:'Approved for testimonial'},{userEnteredValue:'Not approved'}]},strict:true,showCustomUi:true}}});
+      requests.push({createDeveloperMetadata:{developerMetadata:{...marker,location:{dimensionRange:{sheetId:config.reviewSheetId,dimension:'ROWS',startIndex:rowIndex,endIndex:rowIndex+1}}}}});
+      requests.push({autoResizeDimensions:{dimensions:{sheetId:config.reviewSheetId,dimension:'ROWS',startIndex:rowIndex,endIndex:rowIndex+1}}});
+      await request(':batchUpdate',{method:'POST',body:JSON.stringify({requests})});
     },
     getBookingEvent:(booking:Booking)=>google(`${calendarPath}/${encodeURIComponent(booking.calendarEventId||('b'+booking.id.replaceAll('-','')))}`,{},true) as Promise<CalendarEvent|null>,
     async syncBookingTitle(booking:Booking) {

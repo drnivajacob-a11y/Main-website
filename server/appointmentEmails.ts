@@ -55,6 +55,26 @@ export function appointmentConfirmationEmail(booking: Booking) {
   return `Dear ${booking.patientName},\n\nYour appointment is confirmed.\n\n${appointmentDetails(booking)}\n\n${booking.paymentStatus === 'paid' ? 'Your payment has been verified.\n\n' : ''}Join Google Meet at your scheduled time:\n${booking.meetingUrl}\n\n${cancellationReminder}\n\nFor booking queries, contact WhatsApp at ${PRACTICE_WHATSAPP}.\n\nWarm regards,\nDr. Niva Jacob\nPsychiatrist | Sexologist | Therapist`;
 }
 
+export function consultationReviewEmail(booking:Booking, reviewUrl:string) {
+  return `Dear ${booking.patientName},
+
+Thank you for taking the time to meet with Dr. Niva. If you feel comfortable, you are welcome to share a few words about your experience. This is entirely optional.
+
+Share your feedback:
+${reviewUrl}
+
+Your review is anonymous to website visitors. Dr. Niva can see your name and email privately to verify which appointment it relates to. Reviews are stored in the practice’s private feedback sheet and are not published automatically. Please share only what you are comfortable sharing, and avoid including detailed personal or medical information.
+
+Thank you for helping the practice improve.
+
+Warm regards,
+Dr. Niva Jacob`;
+}
+
+export function consultationReviewEmailHtml(booking:Booking,reviewUrl:string) {
+  return appointmentEmailHtml(consultationReviewEmail(booking,reviewUrl));
+}
+
 const escapeEmailHtml = (value: string) => value.replace(/[&<>"']/g, character => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[character]!));
 
 export function paymentApprovalEmailHtml(booking: Booking) {
@@ -78,9 +98,16 @@ function appointmentEmailHtml(text: string) {
       const title = lines.shift()!;
       content = `<p style="margin:0 0 10px;font-weight:600;">${escapeEmailHtml(title)}</p><ul style="margin:0;padding:0 0 0 20px;">${lines.map(line => `<li style="margin:0;padding:0 0 6px;">${escapeEmailHtml(line.replace(/^- /, ''))}</li>`).join('')}</ul>`;
     } else {
-      content = `<p style="margin:0;">${lines.map(line => /^https:\/\/meet\.google\.com\/[a-zA-Z0-9-]+$/.test(line) ? `<a href="${escapeEmailHtml(line)}" style="color:#6b5737;text-decoration:underline;word-break:break-all;">${escapeEmailHtml(line)}</a>` : line === 'Dr. Niva Jacob' ? `<strong>${escapeEmailHtml(line)}</strong>` : escapeEmailHtml(line)).join('<br>')}</p>`;
+      content = `<p style="margin:0;">${lines.map(line => safeEmailLink(line) ? `<a href="${escapeEmailHtml(line)}" style="color:#6b5737;text-decoration:underline;word-break:break-all;">${escapeEmailHtml(line)}</a>` : line === 'Dr. Niva Jacob' ? `<strong>${escapeEmailHtml(line)}</strong>` : escapeEmailHtml(line)).join('<br>')}</p>`;
     }
     return `<tr><td style="padding:${padding};font-family:Arial,Helvetica,sans-serif;font-size:16px;line-height:1.7;color:#332b27;overflow-wrap:anywhere;">${content}</td></tr>`;
   }).join('');
   return `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"></head><body style="margin:0;padding:0;background-color:#ffffff;"><table role="presentation" width="100%" cellspacing="0" cellpadding="0" border="0"><tr><td align="center" style="padding:24px 16px;"><table role="presentation" width="100%" cellspacing="0" cellpadding="0" border="0" style="max-width:640px;text-align:left;">${rows}</table></td></tr></table></body></html>`;
+}
+
+function safeEmailLink(value:string) {
+  try {
+    const url=new URL(value);
+    return url.protocol==='https:' && ((url.hostname==='meet.google.com' && /^\/[a-zA-Z0-9-]+$/.test(url.pathname)) || (url.pathname==='/review' && /^#token=[A-Za-z0-9_-]{40,}$/.test(url.hash)));
+  } catch { return false; }
 }
