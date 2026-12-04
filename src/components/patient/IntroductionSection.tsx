@@ -103,14 +103,30 @@ export const IntroductionSection: React.FC = () => {
             </div>
 
             <section aria-labelledby="doctor-credentials-heading" className="mt-2 border-t border-[#332B27]/12 pt-5">
-              <h3 id="doctor-credentials-heading" className="mb-4 text-[11px] font-semibold uppercase tracking-[0.18em] text-[#9B7B3F] font-sans-clean">
+              <h3 id="doctor-credentials-heading" className="mb-4 flex items-center gap-3 text-[11px] font-semibold uppercase tracking-[0.18em] text-[#9B7B3F] font-sans-clean after:h-px after:w-8 after:bg-[#B89552]/45">
                 Qualifications &amp; Credentials
               </h3>
-              <ul className="grid gap-3 sm:grid-cols-2 text-sm leading-relaxed text-[#332B27]/80 font-sans-clean">
-                <li><span className="font-medium text-[#332B27]">MBBS</span><span className="block text-[#332B27]/60">Government Medical College, Kottayam</span></li>
-                <li><span className="font-medium text-[#332B27]">DNB Psychiatry</span><span className="block text-[#332B27]/60">Spandana Nursing Home, Bangalore</span></li>
-                <li><span className="font-medium text-[#332B27]">Certification in Clinical Psychology</span><span className="block text-[#332B27]/60">Medvarsity</span></li>
-                <li><span className="font-medium text-[#332B27]">Medical Registration Number</span><span className="block text-[#332B27]/60">KRL 2019 0001135 KTK</span></li>
+              <ul className="grid gap-2.5 sm:grid-cols-2 text-sm leading-relaxed text-[#332B27]/80 font-sans-clean">
+                <li className="group relative rounded-md border border-[#332B27]/[0.08] bg-white/45 px-4 py-3 transition-colors duration-300 hover:border-[#B89552]/35">
+                  <span aria-hidden="true" className="absolute left-4 top-[19px] h-1.5 w-1.5 rounded-full bg-[#B89552]/65" />
+                  <span className="block pl-4 font-medium text-[#332B27]">MBBS</span>
+                  <span className="block pl-4 text-[#332B27]/60">Government Medical College, Kottayam</span>
+                </li>
+                <li className="group relative rounded-md border border-[#332B27]/[0.08] bg-white/45 px-4 py-3 transition-colors duration-300 hover:border-[#B89552]/35">
+                  <span aria-hidden="true" className="absolute left-4 top-[19px] h-1.5 w-1.5 rounded-full bg-[#B89552]/65" />
+                  <span className="block pl-4 font-medium text-[#332B27]">DNB Psychiatry</span>
+                  <span className="block pl-4 text-[#332B27]/60">Spandana Nursing Home, Bangalore</span>
+                </li>
+                <li className="group relative rounded-md border border-[#332B27]/[0.08] bg-white/45 px-4 py-3 transition-colors duration-300 hover:border-[#B89552]/35">
+                  <span aria-hidden="true" className="absolute left-4 top-[19px] h-1.5 w-1.5 rounded-full bg-[#B89552]/65" />
+                  <span className="block pl-4 font-medium text-[#332B27]">Certification in Clinical Psychology</span>
+                  <span className="block pl-4 text-[#332B27]/60">Medvarsity</span>
+                </li>
+                <li className="group relative rounded-md border border-[#B89552]/20 bg-[#B89552]/[0.045] px-4 py-3 transition-colors duration-300 hover:border-[#B89552]/40">
+                  <span aria-hidden="true" className="absolute left-4 top-[19px] h-1.5 w-1.5 rounded-full bg-[#B89552]/65" />
+                  <span className="block pl-4 font-medium text-[#332B27]">Medical Registration Number</span>
+                  <span className="block pl-4 font-mono-tabular tracking-wide text-[#332B27]/60">KRL 2019 0001135 KTK</span>
+                </li>
               </ul>
             </section>
 
