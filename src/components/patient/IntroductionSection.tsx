@@ -102,6 +102,18 @@ export const IntroductionSection: React.FC = () => {
               </p>
             </div>
 
+            <section aria-labelledby="doctor-credentials-heading" className="mt-2 border-t border-[#332B27]/12 pt-5">
+              <h3 id="doctor-credentials-heading" className="mb-4 text-[11px] font-semibold uppercase tracking-[0.18em] text-[#9B7B3F] font-sans-clean">
+                Qualifications &amp; Credentials
+              </h3>
+              <ul className="grid gap-3 sm:grid-cols-2 text-sm leading-relaxed text-[#332B27]/80 font-sans-clean">
+                <li><span className="font-medium text-[#332B27]">MBBS</span><span className="block text-[#332B27]/60">Government Medical College, Kottayam</span></li>
+                <li><span className="font-medium text-[#332B27]">DNB Psychiatry</span><span className="block text-[#332B27]/60">Spandana Nursing Home, Bangalore</span></li>
+                <li><span className="font-medium text-[#332B27]">Certification in Clinical Psychology</span><span className="block text-[#332B27]/60">Medvarsity</span></li>
+                <li><span className="font-medium text-[#332B27]">Medical Registration Number</span><span className="block text-[#332B27]/60">KRL 2019 0001135 KTK</span></li>
+              </ul>
+            </section>
+
           </motion.div>
 
         </div>
