@@ -1379,7 +1379,7 @@ export async function createApp(
             requireValue(b.startMs > Date.now(), 409, "The approved appointment time has passed. Review before requesting payment.");
             subject = "Your appointment request is approved — payment details";
             text = paymentApprovalEmail(b);
-            html = paymentApprovalEmailHtml(b);
+            html = paymentApprovalEmailHtml(b, config.appUrl);
           } else if (job.kind === "decline_email") {
             subject = "Update on your appointment request";
             text =

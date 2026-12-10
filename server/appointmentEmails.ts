@@ -77,13 +77,14 @@ export function consultationReviewEmailHtml(booking:Booking,reviewUrl:string) {
 
 const escapeEmailHtml = (value: string) => value.replace(/[&<>"']/g, character => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[character]!));
 
-export function paymentApprovalEmailHtml(booking: Booking) {
-  return appointmentEmailHtml(paymentApprovalEmail(booking));
+export function paymentApprovalEmailHtml(booking: Booking, appUrl = 'https://drnivajacob.com') {
+  const paymentQrUrl = new URL('/images/upi-payment-qr.png', appUrl).toString();
+  return appointmentEmailHtml(paymentApprovalEmail(booking), paymentQrUrl);
 }
 export function appointmentConfirmationEmailHtml(booking: Booking) {
   return appointmentEmailHtml(appointmentConfirmationEmail(booking));
 }
-function appointmentEmailHtml(text: string) {
+function appointmentEmailHtml(text: string, paymentQrUrl?: string) {
   // Use the same copy as the plain-text version. Table-cell padding survives
   // email clients that collapse paragraph margins or strip blank text lines.
   const headings = new Set(['Payment Details', 'Payment & Appointment Confirmation', 'Cancellation & Rescheduling']);
@@ -96,7 +97,10 @@ function appointmentEmailHtml(text: string) {
       content = `<h2 style="margin:0;font-size:18px;line-height:1.5;font-weight:600;color:#332b27;">${escapeEmailHtml(paragraph)}</h2>`;
     } else if (lines.some(line => line.startsWith('- '))) {
       const title = lines.shift()!;
-      content = `<p style="margin:0 0 10px;font-weight:600;">${escapeEmailHtml(title)}</p><ul style="margin:0;padding:0 0 0 20px;">${lines.map(line => `<li style="margin:0;padding:0 0 6px;">${escapeEmailHtml(line.replace(/^- /, ''))}</li>`).join('')}</ul>`;
+      const qr = paymentQrUrl && title === 'UPI Payment:'
+        ? `<div style="padding-top:16px;"><img src="${escapeEmailHtml(paymentQrUrl)}" alt="UPI payment QR code for notestoself2020forinsta@oksbi" width="240" style="display:block;width:100%;max-width:240px;height:auto;border:0;border-radius:12px;"></div>`
+        : '';
+      content = `<p style="margin:0 0 10px;font-weight:600;">${escapeEmailHtml(title)}</p><ul style="margin:0;padding:0 0 0 20px;">${lines.map(line => `<li style="margin:0;padding:0 0 6px;">${escapeEmailHtml(line.replace(/^- /, ''))}</li>`).join('')}</ul>${qr}`;
     } else {
       content = `<p style="margin:0;">${lines.map(line => safeEmailLink(line) ? `<a href="${escapeEmailHtml(line)}" style="color:#6b5737;text-decoration:underline;word-break:break-all;">${escapeEmailHtml(line)}</a>` : line === 'Dr. Niva Jacob' ? `<strong>${escapeEmailHtml(line)}</strong>` : escapeEmailHtml(line)).join('<br>')}</p>`;
     }
