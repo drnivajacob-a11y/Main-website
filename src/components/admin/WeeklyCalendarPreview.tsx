@@ -2,6 +2,7 @@ import {api} from '../../utils/api';
 import { useEffect, useState } from 'react';
 import { CalendarDays, ChevronLeft, ChevronRight, ArrowUpRight, Mail, Phone, Video } from 'lucide-react';
 import type {CalendarPreviewEvent, CalendarPreviewBooking} from '../../types';
+import { CONSULTATION_CONCERNS } from '../../data/bookingOptions';
 
 const istDate = () => new Intl.DateTimeFormat('en-CA', {timeZone: 'Asia/Kolkata', year: 'numeric', month: '2-digit', day: '2-digit'}).format(new Date());
 const addDays = (date: string, days: number) => {
@@ -35,7 +36,10 @@ function CalendarAppointmentRow({event}:{event:CalendarPreviewEvent}) {
         <dl className="calendar-appointment-contact">
           <div><dt><Mail size={15} aria-hidden="true"/> Email</dt><dd><a href={`mailto:${encodeURIComponent(booking.patientEmail)}`}>{booking.patientEmail}</a></dd></div>
           <div><dt><Phone size={15} aria-hidden="true"/> Phone</dt><dd><a href={`tel:${booking.patientPhone}`}>{booking.patientPhone}</a></dd></div>
-          {(booking.dateOfBirth||booking.preferredLanguage)&&<><div><dt>Date of birth</dt><dd>{booking.dateOfBirth?new Date(booking.dateOfBirth+'T12:00:00Z').toLocaleDateString('en-IN',{day:'numeric',month:'short',year:'numeric',timeZone:'UTC'}):'Not provided'}</dd></div><div><dt>Preferred language</dt><dd>{booking.preferredLanguage||'Not provided'}</dd></div></>}
+          {booking.dateOfBirth&&<div><dt>Date of birth</dt><dd>{new Date(booking.dateOfBirth+'T12:00:00Z').toLocaleDateString('en-IN',{day:'numeric',month:'short',year:'numeric',timeZone:'UTC'})}</dd></div>}
+          {booking.preferredLanguage&&<div><dt>Preferred language</dt><dd>{booking.preferredLanguage}</dd></div>}
+          {booking.patientGender&&<div><dt>Gender</dt><dd>{booking.patientGender}</dd></div>}
+          {booking.consultationConcerns?.length ? <div><dt>Consultation focus</dt><dd>{CONSULTATION_CONCERNS.filter(concern=>booking.consultationConcerns?.includes(concern.value)).map(concern=>concern.label).join(' · ')}</dd></div> : null}
         </dl>
         <dl className="calendar-appointment-meta">
           <div><dt>Booking reference</dt><dd>{booking.referenceNo}</dd></div>

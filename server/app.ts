@@ -15,7 +15,7 @@ import express, {
   type NextFunction,
 } from "express";
 import { randomUUID, randomInt, timingSafeEqual } from "node:crypto";
-import { BOOKING_LANGUAGES, WEEKDAYS } from '../src/data/bookingOptions';
+import { BOOKING_LANGUAGES, CONSULTATION_CONCERNS, PATIENT_GENDERS, WEEKDAYS } from '../src/data/bookingOptions';
 import { SERVICES } from "../src/data/initialData";
 import { BOOKING_POLICY_VERSION } from "../src/utils/bookingPolicies";
 import type { DayAvailability, PracticeEvent, CalendarPreviewEvent } from "../src/types";
@@ -462,6 +462,19 @@ export async function createApp(
         "Enter a valid international phone number.",
       );
       const service = SERVICES.find((s) => s.id === serviceId);
+      const rawGender = req.body.patientGender;
+      const rawConcerns = req.body.consultationConcerns ?? [];
+      requireValue(
+        (rawGender === undefined || rawGender === '' || PATIENT_GENDERS.includes(rawGender)) &&
+          Array.isArray(rawConcerns) &&
+          rawConcerns.length <= CONSULTATION_CONCERNS.length &&
+          rawConcerns.every((value: unknown) => CONSULTATION_CONCERNS.some((concern) => concern.value === value)) &&
+          new Set(rawConcerns).size === rawConcerns.length,
+        400,
+        'Choose a valid gender and consultation focus.',
+      );
+      const patientGender = service?.id === 'consultation' ? (rawGender || undefined) : undefined;
+      const consultationConcerns = service?.id === 'consultation' ? rawConcerns as string[] : [];
       requireValue(
         service &&
           validDate(date) &&
@@ -486,6 +499,8 @@ export async function createApp(
           phone!.number,
           dateOfBirth,
           preferredLanguage,
+          patientGender,
+          consultationConcerns,
           date,
           time,
           serviceId,
@@ -522,6 +537,7 @@ export async function createApp(
         patientPhone: phone!.number,
         dateOfBirth,
         preferredLanguage,
+        ...(service!.id === 'consultation' ? {patientGender, consultationConcerns} : {}),
         date,
         time,
         serviceId: service!.id,
@@ -914,7 +930,7 @@ export async function createApp(
         return {
           id:event.id,summary:event.summary,start:event.start,end:event.end,htmlLink:event.htmlLink,hangoutLink:event.hangoutLink,
           isBlocked:!!(event.extendedProperties?.private?.nivaBlockId || event.extendedProperties?.private?.nivaClosedWeekday),
-          ...(booking?{booking:{referenceNo:booking.referenceNo,patientName:booking.patientName,patientEmail:booking.patientEmail,patientPhone:booking.patientPhone,dateOfBirth:booking.dateOfBirth,preferredLanguage:booking.preferredLanguage,consultingFor:booking.consultingFor,durationMin:booking.durationMin,fee:booking.fee,status:booking.status,calendarStatus:booking.calendarStatus}}:{}),
+          ...(booking?{booking:{referenceNo:booking.referenceNo,patientName:booking.patientName,patientEmail:booking.patientEmail,patientPhone:booking.patientPhone,dateOfBirth:booking.dateOfBirth,preferredLanguage:booking.preferredLanguage,patientGender:booking.patientGender,consultationConcerns:booking.consultationConcerns,consultingFor:booking.consultingFor,durationMin:booking.durationMin,fee:booking.fee,status:booking.status,calendarStatus:booking.calendarStatus}}:{}),
         };
       });
       res.json({

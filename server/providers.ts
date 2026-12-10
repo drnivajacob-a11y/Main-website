@@ -1,6 +1,6 @@
 import { createHash, createHmac, timingSafeEqual } from 'node:crypto';
 import type { Booking } from './store';
-import {PAYMENT_REGISTER_HEADERS, paymentRegisterCells, type PaymentRegisterRecord} from './paymentRegister';
+import {PAYMENT_REGISTER_HEADERS, PREVIOUS_PAYMENT_REGISTER_HEADERS, paymentRegisterCells, type PaymentRegisterRecord} from './paymentRegister';
 import {REVIEW_REGISTER_HEADERS, reviewRegisterCells, type PatientReview} from './reviewRegister';
 export type Config = {
   encryptionKey?:string; gatewaySecret?:string; enablePayments?:boolean; enableCalendar?:boolean; enableEmail?:boolean; calendarSlots?:boolean;
@@ -108,9 +108,17 @@ export function createProviders(config:Config, http:typeof fetch=fetch) {
       const meta=await request('?fields=sheets(properties(sheetId,title))');
       const sheet=meta.sheets?.find((s:any)=>s.properties.sheetId===config.paymentSheetId)?.properties;
       requireValue(sheet,409,'The payment register tab is missing. Staff setup is required.');
-      const range=`'${sheet.title.replaceAll("'","''")}'!A1:N1`;
+      const range=`'${sheet.title.replaceAll("'","''")}'!A1:P1`;
       const header=await request('/values/'+encodeURIComponent(range));
-      requireValue(JSON.stringify(header.values?.[0])===JSON.stringify(PAYMENT_REGISTER_HEADERS),409,'Payment register headers have changed. Review the register before retrying.');
+      const headerRow=header.values?.[0]||[];
+      if(JSON.stringify(headerRow)===JSON.stringify(PREVIOUS_PAYMENT_REGISTER_HEADERS)) {
+        const addRange=`'${sheet.title.replaceAll("'","''")}'!O1:P1`;
+        await request('/values/'+encodeURIComponent(addRange)+'?valueInputOption=RAW',{method:'PUT',body:JSON.stringify({values:[PAYMENT_REGISTER_HEADERS.slice(14)]})});
+        await request(':batchUpdate',{method:'POST',body:JSON.stringify({requests:[
+          {repeatCell:{range:{sheetId:config.paymentSheetId,startRowIndex:0,endRowIndex:1,startColumnIndex:14,endColumnIndex:16},cell:{userEnteredFormat:{backgroundColor:{red:0.2,green:0.17,blue:0.15},textFormat:{fontFamily:'Arial',fontSize:10,bold:true,foregroundColor:{red:1,green:0.97,blue:0.88}},verticalAlignment:'MIDDLE',wrapStrategy:'WRAP'}},fields:'userEnteredFormat'}},
+          {updateDimensionProperties:{range:{sheetId:config.paymentSheetId,dimension:'COLUMNS',startIndex:14,endIndex:16},properties:{pixelSize:190},fields:'pixelSize'}},
+        ]})});
+      } else requireValue(JSON.stringify(headerRow)===JSON.stringify(PAYMENT_REGISTER_HEADERS),409,'Payment register headers have changed. Review the register before retrying.');
       // The caller holds the durable database transaction lock. Insert, values and
       // retry marker are one atomic Google request, including timeout-after-commit.
       await request(':batchUpdate',{method:'POST',body:JSON.stringify({requests:[

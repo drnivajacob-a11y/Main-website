@@ -1,16 +1,19 @@
 import type {Booking} from './store';
+import {CONSULTATION_CONCERNS} from '../src/data/bookingOptions';
 
-export const PAYMENT_REGISTER_HEADERS = ['Booking reference','Patient name','Email','Phone','Date of birth','Preferred language','Service','Duration (min)','Fee (INR)','Appointment (IST)','Request received (IST)','Payment confirmed (IST)','Payment status','Reason for visit'];
-export type PaymentRegisterRecord = Pick<Booking,'id'|'referenceNo'|'patientName'|'patientEmail'|'patientPhone'|'dateOfBirth'|'preferredLanguage'|'consultingFor'|'serviceId'|'durationMin'|'fee'|'startMs'|'createdAt'|'paymentVerifiedAt'|'paymentStatus'|'reason'>;
+export const PAYMENT_REGISTER_HEADERS = ['Booking reference','Patient name','Email','Phone','Date of birth','Preferred language','Service','Duration (min)','Fee (INR)','Appointment (IST)','Request received (IST)','Payment confirmed (IST)','Payment status','Reason for visit','Gender','Consultation focus'];
+export const PREVIOUS_PAYMENT_REGISTER_HEADERS = PAYMENT_REGISTER_HEADERS.slice(0,14);
+export type PaymentRegisterRecord = Pick<Booking,'id'|'referenceNo'|'patientName'|'patientEmail'|'patientPhone'|'dateOfBirth'|'preferredLanguage'|'patientGender'|'consultationConcerns'|'consultingFor'|'serviceId'|'durationMin'|'fee'|'startMs'|'createdAt'|'paymentVerifiedAt'|'paymentStatus'|'reason'>;
 export function paymentRegisterRecord(b:Booking):PaymentRegisterRecord {
-  const {id,referenceNo,patientName,patientEmail,patientPhone,dateOfBirth,preferredLanguage,consultingFor,serviceId,durationMin,fee,startMs,createdAt,paymentVerifiedAt,paymentStatus,reason}=b;
-  return {id,referenceNo,patientName,patientEmail,patientPhone,dateOfBirth,preferredLanguage,consultingFor,serviceId,durationMin,fee,startMs,createdAt,paymentVerifiedAt,paymentStatus,reason};
+  const {id,referenceNo,patientName,patientEmail,patientPhone,dateOfBirth,preferredLanguage,patientGender,consultationConcerns,consultingFor,serviceId,durationMin,fee,startMs,createdAt,paymentVerifiedAt,paymentStatus,reason}=b;
+  return {id,referenceNo,patientName,patientEmail,patientPhone,dateOfBirth,preferredLanguage,patientGender,consultationConcerns,consultingFor,serviceId,durationMin,fee,startMs,createdAt,paymentVerifiedAt,paymentStatus,reason};
 }
 // Numeric dates remain sortable; timestamps are displayed in India Standard Time.
 const serial=(ms:number)=>ms/86400000+25569;
 const ist=(date:string|number)=>serial((typeof date==='number'?date:Date.parse(date))+19800000);
 export function paymentRegisterCells(b:PaymentRegisterRecord) {
-  const values:(string|number)[]=[b.referenceNo,b.patientName,b.patientEmail,b.patientPhone,b.dateOfBirth?serial(Date.parse(b.dateOfBirth+'T00:00:00Z')):'',b.preferredLanguage||'',b.consultingFor||b.serviceId,b.durationMin,b.fee,ist(b.startMs),ist(b.createdAt),ist(b.paymentVerifiedAt!), 'Paid — verified by practice',b.reason||''];
+  const focus=CONSULTATION_CONCERNS.filter(concern=>b.consultationConcerns?.includes(concern.value)).map(concern=>concern.label).join(', ');
+  const values:(string|number)[]=[b.referenceNo,b.patientName,b.patientEmail,b.patientPhone,b.dateOfBirth?serial(Date.parse(b.dateOfBirth+'T00:00:00Z')):'',b.preferredLanguage||'',b.consultingFor||b.serviceId,b.durationMin,b.fee,ist(b.startMs),ist(b.createdAt),ist(b.paymentVerifiedAt!), 'Paid — verified by practice',b.reason||'',b.patientGender||'',focus];
   return values.map((value,index)=>({
     // Explicit stringValue prevents names, phone numbers and reasons becoming formulas.
     userEnteredValue:typeof value==='number'?{numberValue:value}:{stringValue:value},

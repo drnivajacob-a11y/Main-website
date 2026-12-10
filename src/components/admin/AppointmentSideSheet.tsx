@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import { useApp } from '../../context/AppContext';
 import { SERVICES } from '../../data/initialData';
+import { CONSULTATION_CONCERNS } from '../../data/bookingOptions';
 import { 
   X, 
   Phone, 
@@ -202,6 +203,14 @@ export const AppointmentSideSheet: React.FC = () => {
                 )}
               </div>
             </div>
+
+            {(selectedAppointment.patientGender||selectedAppointment.consultationConcerns?.length)&&<div className="space-y-1.5">
+              <p className="text-[11px] font-semibold text-[#332B27]/50 uppercase tracking-wider">Consultation intake</p>
+              <div className="p-3.5 bg-[#FAF7F0] rounded-2xl border border-[#332B27]/10 text-[#332B27] leading-relaxed space-y-2">
+                {selectedAppointment.patientGender&&<p><strong>Gender:</strong> {selectedAppointment.patientGender}</p>}
+                {selectedAppointment.consultationConcerns?.length ? <p><strong>Support areas:</strong> {CONSULTATION_CONCERNS.filter(concern=>selectedAppointment.consultationConcerns?.includes(concern.value)).map(concern=>concern.label).join(' · ')}</p> : null}
+              </div>
+            </div>}
 
             {/* Clinical Intake Note / Reason */}
             {selectedAppointment.reason && (
