@@ -7,7 +7,7 @@ const date=new Intl.DateTimeFormat('en-CA',{timeZone:'Asia/Kolkata',year:'numeri
 const first=new Date(`${date}T12:00:00+05:30`);first.setUTCDate(first.getUTCDate()+1);
 if(first.getUTCDay()===0)first.setUTCDate(first.getUTCDate()+1);
 const firstDate=first.toISOString().slice(0,10);
-const rows=[['12:00','13:15','session'],['13:30','14:45','session'],['15:30','16:45','session'],['18:00','19:15','session'],['19:30','20:20','session'],...(consultations?[['11:30','11:50','consultation'],['15:00','15:20','consultation'],['17:30','17:50','consultation']]:[])];
+const rows=[['12:00','13:15','session'],['13:30','14:20','session'],['15:30','16:45','session'],['18:00','19:15','session'],['19:30','20:20','session'],...(consultations?[['11:30','11:50','consultation'],['15:00','15:20','consultation'],['17:30','17:50','consultation']]:[])];
 const events=rows.map(([start,end,kind])=>({
  id:'v'+createHash('sha256').update(`niva-availability-v1:${kind}:${start}`).digest('hex'),
  summary:`Niva availability · ${kind==='session'?'Session':'Consultation'}`,
@@ -19,7 +19,7 @@ const events=rows.map(([start,end,kind])=>({
  extendedProperties:{private:{nivaAvailability:kind}},
 }));
 if(!process.argv.includes('--apply')){
- console.log(JSON.stringify({mode:'review only',timeZone:'Asia/Kolkata',firstDate,weekdays,slots:rows.map(([start,end,kind])=>({start,end,kind})),note:'75-minute couple therapy fits the first four session windows. The final session ends at 20:20 and therefore offers only 50-minute therapy. Consultation windows are excluded unless --include-consultations is supplied.'},null,2));
+ console.log(JSON.stringify({mode:'review only',timeZone:'Asia/Kolkata',firstDate,weekdays,slots:rows.map(([start,end,kind])=>({start,end,kind})),note:'75-minute couple therapy fits the 12:00, 15:30 and 18:00 session windows. The 13:30 and final 19:30 windows are 50 minutes. Consultation windows are excluded unless --include-consultations is supplied.'},null,2));
 }else{
  const required=['GOOGLE_CLIENT_ID','GOOGLE_CLIENT_SECRET','GOOGLE_REFRESH_TOKEN','GOOGLE_CALENDAR_ID'];
  if(required.some(key=>!process.env[key]))throw new Error('Missing server-side Google configuration.');
